@@ -9,6 +9,16 @@ const LEADER = "Club Leader";
 const HR = "HR";
 const MANAGER = "Department Manager";
 
+const EVENT_CATEGORIES = [
+  "Frontend",
+  "Backend",
+  "UI/UX",
+  "Design",
+  "Photography",
+  "Mobile Development",
+  "Cybersecurity",
+];
+
 function currentUser(req) {
   return req.session.user;
 }
@@ -47,11 +57,11 @@ function getMember(id) {
   return db
     .prepare(
       `
-    SELECT m.*, d.name AS department_name
-    FROM members m
-    LEFT JOIN departments d ON d.id = m.department_id
-    WHERE m.id = ?
-  `,
+      SELECT m.*, d.name AS department_name
+      FROM members m
+      LEFT JOIN departments d ON d.id = m.department_id
+      WHERE m.id = ?
+      `,
     )
     .get(id);
 }
@@ -68,11 +78,11 @@ router.post("/auth/login", async (req, res) => {
   const user = db
     .prepare(
       `
-    SELECT u.*, r.name AS role_name
-    FROM users u
-    JOIN roles r ON r.id = u.role_id
-    WHERE u.username = ? AND u.is_active = 1
-  `,
+      SELECT u.*, r.name AS role_name
+      FROM users u
+      JOIN roles r ON r.id = u.role_id
+      WHERE u.username = ? AND u.is_active = 1
+      `,
     )
     .get(username);
 
@@ -114,12 +124,12 @@ router.get("/events", (req, res) => {
   const events = db
     .prepare(
       `
-    SELECT e.*, d.name AS department_name
-    FROM events e
-    LEFT JOIN departments d ON d.id = e.department_id
-    WHERE e.status != 'cancelled'
-    ORDER BY e.event_date ASC
-  `,
+      SELECT e.*, d.name AS department_name
+      FROM events e
+      LEFT JOIN departments d ON d.id = e.department_id
+      WHERE e.status != 'cancelled'
+      ORDER BY e.event_date ASC
+      `,
     )
     .all();
 
@@ -130,17 +140,27 @@ router.get("/events/:id", (req, res) => {
   const event = db
     .prepare(
       `
-    SELECT e.*, d.name AS department_name
-    FROM events e
-    LEFT JOIN departments d ON d.id = e.department_id
-    WHERE e.id = ? AND e.status != 'cancelled'
-  `,
+      SELECT e.*, d.name AS department_name
+      FROM events e
+      LEFT JOIN departments d ON d.id = e.department_id
+      WHERE e.id = ? AND e.status != 'cancelled'
+      `,
     )
     .get(req.params.id);
 
   if (!event) return error(res, "Event not found.", 404);
 
   res.json(event);
+});
+
+// Public departments
+
+router.get("/departments", (req, res) => {
+  const departments = db
+    .prepare("SELECT id, name, description FROM departments ORDER BY name")
+    .all();
+
+  res.json(departments);
 });
 
 // Public applications
@@ -161,10 +181,10 @@ router.post("/applications", (req, res) => {
   const result = db
     .prepare(
       `
-    INSERT INTO applications
-      (full_name, email, phone, department_id, answers)
-    VALUES (?, ?, ?, ?, ?)
-  `,
+      INSERT INTO applications
+        (full_name, email, phone, department_id, answers)
+      VALUES (?, ?, ?, ?, ?)
+      `,
     )
     .run(
       full_name.trim(),
@@ -193,6 +213,7 @@ router.get("/admin/dashboard", (req, res) => {
   const departmentFilter = isDepartmentManager
     ? " WHERE department_id = ?"
     : "";
+
   const params = isDepartmentManager ? [user.departmentId] : [];
 
   const memberCount = db
@@ -242,7 +263,9 @@ router.get("/admin/departments", (req, res) => {
 router.post("/admin/departments", allowRoles(LEADER, HR), (req, res) => {
   const { name, description } = req.body;
 
-  if (!name?.trim()) return error(res, "Department name is required.");
+  if (!name?.trim()) {
+    return error(res, "Department name is required.");
+  }
 
   try {
     const result = db
@@ -267,17 +290,23 @@ router.post("/admin/departments", allowRoles(LEADER, HR), (req, res) => {
 router.put("/admin/departments/:id", allowRoles(LEADER, HR), (req, res) => {
   const { name, description } = req.body;
 
-  if (!name?.trim()) return error(res, "Department name is required.");
+  if (!name?.trim()) {
+    return error(res, "Department name is required.");
+  }
 
   const result = db
     .prepare(
       `
-      UPDATE departments SET name = ?, description = ? WHERE id = ?
-    `,
+      UPDATE departments
+      SET name = ?, description = ?
+      WHERE id = ?
+      `,
     )
     .run(name.trim(), description || null, req.params.id);
 
-  if (!result.changes) return error(res, "Department not found.", 404);
+  if (!result.changes) {
+    return error(res, "Department not found.", 404);
+  }
 
   res.json(
     db.prepare("SELECT * FROM departments WHERE id = ?").get(req.params.id),
@@ -290,11 +319,13 @@ router.delete("/admin/departments/:id", allowRoles(LEADER, HR), (req, res) => {
       .prepare("DELETE FROM departments WHERE id = ?")
       .run(req.params.id);
 
-    if (!result.changes) return error(res, "Department not found.", 404);
+    if (!result.changes) {
+      return error(res, "Department not found.", 404);
+    }
 
     res.json({ message: "Department deleted." });
   } catch {
-    error(res, "Cannot delete a department that is in use.", 409);
+    return error(res, "Cannot delete a department that is in use.", 409);
   }
 });
 
@@ -302,15 +333,16 @@ router.delete("/admin/departments/:id", allowRoles(LEADER, HR), (req, res) => {
 
 router.get("/admin/members", (req, res) => {
   const scope = departmentScope(req);
+
   const members = db
     .prepare(
       `
-    SELECT m.*, d.name AS department_name
-    FROM members m
-    LEFT JOIN departments d ON d.id = m.department_id
-    ${scope.sql}
-    ORDER BY m.full_name
-  `,
+      SELECT m.*, d.name AS department_name
+      FROM members m
+      LEFT JOIN departments d ON d.id = m.department_id
+      ${scope.sql}
+      ORDER BY m.full_name
+      `,
     )
     .all(...scope.params);
 
@@ -347,7 +379,7 @@ router.post("/admin/members", allowRoles(LEADER, HR, MANAGER), (req, res) => {
         INSERT INTO members
           (full_name, email, phone, department_id, status)
         VALUES (?, ?, ?, ?, ?)
-      `,
+        `,
       )
       .run(
         full_name.trim(),
@@ -399,7 +431,7 @@ router.put(
         SET full_name = ?, email = ?, phone = ?,
             department_id = ?, status = ?
         WHERE id = ?
-      `,
+        `,
       ).run(
         fullName.trim(),
         email.trim().toLowerCase(),
@@ -447,7 +479,7 @@ router.delete(
       db.prepare("DELETE FROM members WHERE id = ?").run(req.params.id);
       res.json({ message: "Member deleted." });
     } catch {
-      error(
+      return error(
         res,
         "Cannot delete this member because they are referenced elsewhere.",
         409,
@@ -460,15 +492,16 @@ router.delete(
 
 router.get("/admin/events", (req, res) => {
   const scope = departmentScope(req);
+
   const events = db
     .prepare(
       `
-    SELECT e.*, d.name AS department_name
-    FROM events e
-    LEFT JOIN departments d ON d.id = e.department_id
-    ${scope.sql}
-    ORDER BY e.event_date DESC
-  `,
+      SELECT e.*, d.name AS department_name
+      FROM events e
+      LEFT JOIN departments d ON d.id = e.department_id
+      ${scope.sql}
+      ORDER BY e.event_date DESC
+      `,
     )
     .all(...scope.params);
 
@@ -479,6 +512,7 @@ router.post("/admin/events", allowRoles(LEADER, MANAGER), (req, res) => {
   const {
     title,
     description,
+    category,
     event_date,
     location,
     capacity,
@@ -488,6 +522,10 @@ router.post("/admin/events", allowRoles(LEADER, MANAGER), (req, res) => {
 
   if (!title?.trim() || !event_date) {
     return error(res, "Event title and date are required.");
+  }
+
+  if (!EVENT_CATEGORIES.includes(category)) {
+    return error(res, "Invalid event category.");
   }
 
   if (
@@ -501,14 +539,15 @@ router.post("/admin/events", allowRoles(LEADER, MANAGER), (req, res) => {
     .prepare(
       `
       INSERT INTO events
-        (title, description, event_date, location, capacity,
+        (title, description, category, event_date, location, capacity,
          status, department_id, created_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `,
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `,
     )
     .run(
       title.trim(),
       description || null,
+      category,
       event_date,
       location || null,
       capacity || null,
@@ -543,16 +582,21 @@ router.put("/admin/events/:id", allowRoles(LEADER, MANAGER), (req, res) => {
 
   const value = (key) => req.body[key] ?? existing[key];
 
+  if (!EVENT_CATEGORIES.includes(value("category"))) {
+    return error(res, "Invalid event category.");
+  }
+
   db.prepare(
     `
-      UPDATE events
-      SET title = ?, description = ?, event_date = ?, location = ?,
-          capacity = ?, status = ?, department_id = ?
-      WHERE id = ?
+    UPDATE events
+    SET title = ?, description = ?, category = ?, event_date = ?,
+        location = ?, capacity = ?, status = ?, department_id = ?
+    WHERE id = ?
     `,
   ).run(
     value("title"),
     value("description"),
+    value("category"),
     value("event_date"),
     value("location"),
     value("capacity"),
@@ -570,11 +614,13 @@ router.delete("/admin/events/:id", allowRoles(LEADER, MANAGER), (req, res) => {
     .get(req.params.id);
 
   if (!event) return error(res, "Event not found.", 404);
+
   if (!canManageDepartment(req, event.department_id)) {
     return error(res, "Access denied.", 403);
   }
 
   db.prepare("DELETE FROM events WHERE id = ?").run(req.params.id);
+
   res.json({ message: "Event deleted." });
 });
 
@@ -588,7 +634,7 @@ router.get("/admin/applications", allowRoles(LEADER, HR), (req, res) => {
       FROM applications a
       LEFT JOIN departments d ON d.id = a.department_id
       ORDER BY a.submitted_at DESC
-    `,
+      `,
     )
     .all();
 
@@ -609,10 +655,10 @@ router.patch(
       const application = db
         .prepare(
           `
-        SELECT *
-        FROM applications
-        WHERE id = ? AND status = 'pending'
-      `,
+          SELECT *
+          FROM applications
+          WHERE id = ? AND status = 'pending'
+          `,
         )
         .get(req.params.id);
 
@@ -624,11 +670,7 @@ router.patch(
 
       if (status === "accepted") {
         const existingMember = db
-          .prepare(
-            `
-          SELECT id FROM members WHERE email = ?
-        `,
-          )
+          .prepare("SELECT id FROM members WHERE email = ?")
           .get(application.email);
 
         if (existingMember) {
@@ -638,11 +680,11 @@ router.patch(
         const member = db
           .prepare(
             `
-          INSERT INTO members (
-            full_name, email, phone, department_id
-          )
-          VALUES (?, ?, ?, ?)
-        `,
+            INSERT INTO members (
+              full_name, email, phone, department_id
+            )
+            VALUES (?, ?, ?, ?)
+            `,
           )
           .run(
             application.full_name,
@@ -661,7 +703,7 @@ router.patch(
             reviewed_by = ?,
             reviewed_at = CURRENT_TIMESTAMP
         WHERE id = ?
-      `,
+        `,
       ).run(status, currentUser(req).id, req.params.id);
 
       return { found: true, memberId };

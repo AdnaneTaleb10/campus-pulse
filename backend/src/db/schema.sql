@@ -39,6 +39,16 @@ CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
     description TEXT,
+    category TEXT NOT NULL DEFAULT 'Frontend'
+        CHECK (category IN (
+            'Frontend',
+            'Backend',
+            'UI/UX',
+            'Design',
+            'Photography',
+            'Mobile Development',
+            'Cybersecurity'
+        )),
     event_date TEXT NOT NULL,
     location TEXT,
     capacity INTEGER,
