@@ -155,7 +155,7 @@ const clubsData = [
         events: 15,
         founded: 2018,
         logo: "💻",
-        image:"assets/tech.png",
+        image:"assets/images/tech.png",
         gradient: "from-blue-500 to-indigo-600"
     },
     {
@@ -168,7 +168,7 @@ const clubsData = [
         events: 20,
         founded: 2015,
         logo: "🎨",
-        image:"assets/cultural.png",
+        image:"assets/images/cultural.png",
         gradient: "from-pink-500 to-rose-600"
     },
     {
@@ -181,7 +181,7 @@ const clubsData = [
         events: 25,
         founded: 2010,
         logo: "⚽",
-        image:"assets/sports.png",
+        image:"assets/images/sports.png",
         gradient: "from-green-500 to-emerald-600"
     },
     {
@@ -195,7 +195,7 @@ const clubsData = [
         founded: 2020,
         logo: "🎮",
         
-        image:"assets/entre.png",
+        image:"assets/images/entre.png",
         gradient: "from-purple-500 to-violet-600"
     },
     {
@@ -209,7 +209,7 @@ const clubsData = [
         founded: 2017,
         logo: "📸",
         
-        image:"assets/photography.png",
+        image:"assets/images/photography.png",
         gradient: "from-amber-500 to-orange-600"
     },
     {
@@ -223,7 +223,7 @@ const clubsData = [
         founded: 2016,
         logo: "🚀",
         
-        image:"assets/entre.png",
+        image:"assets/images/entre.png",
         gradient: "from-red-500 to-rose-600"
     },
     {
@@ -237,7 +237,7 @@ const clubsData = [
         founded: 2014,
         logo: "🎵",
         
-        image:"assets/music.jpg",
+        image:"assets/images/music.jpg",
         gradient: "from-cyan-500 to-blue-600"
     },
     {
@@ -251,7 +251,7 @@ const clubsData = [
         founded: 2019,
         logo: "💬",
         
-        image:"assets/debate.png",
+        image:"assets/images/debate.png",
         gradient: "from-teal-500 to-emerald-600"
     },
     {
@@ -265,7 +265,7 @@ const clubsData = [
         founded: 2018,
         logo: "🤖",
         
-        image:"assets/robotics.png",
+        image:"assets/images/robotics.png",
         gradient: "from-gray-600 to-slate-700"
     },
     {
@@ -279,7 +279,7 @@ const clubsData = [
         founded: 2017,
         logo: "🌱",
         
-        image:"assets/environmental.png",
+        image:"assets/images/environmental.png",
         gradient: "from-lime-500 to-green-600"
     }
 ];
