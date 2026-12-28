@@ -118,7 +118,7 @@ router.get("/auth/me", requireAuth, (req, res) => {
   res.json({ user: currentUser(req) });
 });
 
-// Public events
+// Public a_events
 
 router.get("/events", (req, res) => {
   const events = db
@@ -329,7 +329,7 @@ router.delete("/admin/departments/:id", allowRoles(LEADER, HR), (req, res) => {
   }
 });
 
-// Members
+// members
 
 router.get("/admin/members", (req, res) => {
   const scope = departmentScope(req);
@@ -488,7 +488,7 @@ router.delete(
   },
 );
 
-// Events
+// A_Events
 
 router.get("/admin/events", (req, res) => {
   const scope = departmentScope(req);
@@ -532,7 +532,7 @@ router.post("/admin/events", allowRoles(LEADER, MANAGER), (req, res) => {
     !isLeader(req) &&
     (!department_id || !canManageDepartment(req, department_id))
   ) {
-    return error(res, "You can only create events for your department.", 403);
+    return error(res, "You can only create a_events for your department.", 403);
   }
 
   const result = db
@@ -560,14 +560,14 @@ router.post("/admin/events", allowRoles(LEADER, MANAGER), (req, res) => {
     .status(201)
     .json(
       db
-        .prepare("SELECT * FROM events WHERE id = ?")
+        .prepare("SELECT * FROM a_events WHERE id = ?")
         .get(result.lastInsertRowid),
     );
 });
 
 router.put("/admin/events/:id", allowRoles(LEADER, MANAGER), (req, res) => {
   const existing = db
-    .prepare("SELECT * FROM events WHERE id = ?")
+    .prepare("SELECT * FROM a_events WHERE id = ?")
     .get(req.params.id);
 
   if (!existing) return error(res, "Event not found.", 404);
@@ -605,12 +605,12 @@ router.put("/admin/events/:id", allowRoles(LEADER, MANAGER), (req, res) => {
     req.params.id,
   );
 
-  res.json(db.prepare("SELECT * FROM events WHERE id = ?").get(req.params.id));
+  res.json(db.prepare("SELECT * FROM a_events WHERE id = ?").get(req.params.id));
 });
 
 router.delete("/admin/events/:id", allowRoles(LEADER, MANAGER), (req, res) => {
   const event = db
-    .prepare("SELECT * FROM events WHERE id = ?")
+    .prepare("SELECT * FROM a_events WHERE id = ?")
     .get(req.params.id);
 
   if (!event) return error(res, "Event not found.", 404);
@@ -619,7 +619,7 @@ router.delete("/admin/events/:id", allowRoles(LEADER, MANAGER), (req, res) => {
     return error(res, "Access denied.", 403);
   }
 
-  db.prepare("DELETE FROM events WHERE id = ?").run(req.params.id);
+  db.prepare("DELETE FROM a_events WHERE id = ?").run(req.params.id);
 
   res.json({ message: "Event deleted." });
 });

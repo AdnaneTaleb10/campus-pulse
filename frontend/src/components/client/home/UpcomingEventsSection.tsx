@@ -23,7 +23,7 @@ function UpcomingEventsSection() {
         const response = await fetch("/api/events");
 
         if (!response.ok) {
-          throw new Error("Failed to fetch events.");
+          throw new Error("Failed to fetch a_events.");
         }
 
         const data: Event[] = await response.json();
@@ -43,7 +43,7 @@ function UpcomingEventsSection() {
 
         setEvents(upcomingEvents);
       } catch {
-        setError("Unable to load upcoming events.");
+        setError("Unable to load upcoming a_events.");
       } finally {
         setLoading(false);
       }

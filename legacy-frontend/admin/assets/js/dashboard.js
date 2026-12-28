@@ -12,7 +12,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const totalMembers = clubsData.reduce((sum, club) => sum + club.members, 0);
     
     
-    animateCounter('stat-events', totalEvents);
+    animateCounter('stat-a_events', totalEvents);
     animateCounter('stat-clubs', totalClubs);
     animateCounter('stat-registrations', totalRegistrations);
     animateCounter('stat-members', totalMembers);
@@ -52,7 +52,7 @@ function animateCounter(elementId, target) {
 
 
 function renderRecentEvents() {
-    const tableBody = document.getElementById('recent-events-table');
+    const tableBody = document.getElementById('recent-a_events-table');
     if (!tableBody) return;
     
     

@@ -1,8 +1,8 @@
 function StatisticsSection() {
   const stats = [
     { value: "1", label: "University Club" },
-    { value: "100+", label: "Events Yearly" },
-    { value: "2500+", label: "Active Members" },
+    { value: "100+", label: "A_Events Yearly" },
+    { value: "2500+", label: "Active members" },
     { value: "90%", label: "Satisfaction" },
   ];
 

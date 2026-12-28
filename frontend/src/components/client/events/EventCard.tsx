@@ -1,4 +1,3 @@
-import { Link } from "react-router-dom";
 import { CalendarDays, MapPin } from "lucide-react";
 
 export type Event = {
@@ -52,7 +51,7 @@ function EventCard({ event }: EventCardProps) {
         </span>
 
         <h3 className="mb-2 text-xl font-bold text-gray-800 transition group-hover:text-primary">
-          <Link to={`/events/${event.id}`}>{event.title}</Link>
+          {event.title}
         </h3>
 
         <p className="mb-4 line-clamp-2 text-sm text-gray-600">
@@ -71,15 +70,8 @@ function EventCard({ event }: EventCardProps) {
           </p>
         </div>
 
-        <div className="flex items-center justify-between border-t pt-4">
+        <div className="border-t pt-4">
           <span className="text-sm text-gray-600">{event.department_name}</span>
-
-          <Link
-            to={`/events/${event.id}`}
-            className="text-sm font-medium text-primary hover:underline"
-          >
-            View Details →
-          </Link>
         </div>
       </div>
     </article>
