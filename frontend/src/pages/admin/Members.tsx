@@ -16,10 +16,13 @@ import {
 } from "lucide-react";
 
 import type { AdminUser } from "../../layouts/admin/AdminLayout";
-import { initialMembers, type MemberRole } from "../../data/ membersData.ts";
-import { initialDepartments } from "../../data/departmentsData";
+import { initialMembers, type Member } from "../../data/ membersData.ts";
+import { initialDepartments, type Department } from "../../data/departmentsData";
+import { appendActivity, useLocalData } from "../../data/localStore";
+import { initialUsers, memberIsManager, type UserRecord } from "../../data/usersData";
 
-type MemberStatus = "active" | "inactive";
+type MemberRole = "Member" | "Department Manager";
+type MemberStatus = Member["status"];
 
 type MemberRecord = {
     id: number;
@@ -34,24 +37,26 @@ type MemberRecord = {
 
 type MemberFormData = Omit<MemberRecord, "id">;
 
-const initialMemberRecords: MemberRecord[] = initialMembers.map((member) => ({
-    id: member.id,
-    fullName: member.fullName,
-    email: member.email,
-    phone: member.phone || null,
-    departmentId: member.departmentId,
-    role: member.role,
-    status: member.status,
-    joinedAt: member.joinedAt,
-}));
+function toMemberRow(member: MemberRecord): Member {
+    return {
+        id: member.id,
+        fullName: member.fullName,
+        email: member.email,
+        phone: member.phone,
+        departmentId: member.departmentId,
+        status: member.status,
+        joinedAt: member.joinedAt,
+    };
+}
 
 type MemberDialogProps = {
     member: MemberRecord | null;
+    departments: Department[];
     onClose: () => void;
     onSave: (data: MemberFormData) => void;
 };
 
-function MemberDialog({ member, onClose, onSave }: MemberDialogProps) {
+function MemberDialog({ member, departments, onClose, onSave }: MemberDialogProps) {
     const [formData, setFormData] = useState<MemberFormData>({
         fullName: member?.fullName ?? "",
         email: member?.email ?? "",
@@ -74,11 +79,6 @@ function MemberDialog({ member, onClose, onSave }: MemberDialogProps) {
 
         if (!/\S+@\S+\.\S+/.test(formData.email)) {
             setError("Please enter a valid email address.");
-            return;
-        }
-
-        if (!formData.departmentId) {
-            setError("Please select a department.");
             return;
         }
 
@@ -177,7 +177,7 @@ function MemberDialog({ member, onClose, onSave }: MemberDialogProps) {
 
                     <div>
                         <label className="mb-2 block text-sm font-medium text-slate-700">
-                            Department *
+                            Department (optional)
                         </label>
                         <select
                             value={formData.departmentId ?? ""}
@@ -189,11 +189,11 @@ function MemberDialog({ member, onClose, onSave }: MemberDialogProps) {
                                         : null,
                                 })
                             }
+                            disabled={member?.role === "Department Manager"}
                             className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-                            required
                         >
                             <option value="">Select department</option>
-                            {initialDepartments.map((department) => (
+                            {departments.map((department) => (
                                 <option
                                     key={department.id}
                                     value={department.id}
@@ -201,27 +201,6 @@ function MemberDialog({ member, onClose, onSave }: MemberDialogProps) {
                                     {department.name}
                                 </option>
                             ))}
-                        </select>
-                    </div>
-
-                    <div>
-                        <label className="mb-2 block text-sm font-medium text-slate-700">
-                            Member Role *
-                        </label>
-                        <select
-                            value={formData.role}
-                            onChange={(event) =>
-                                setFormData({
-                                    ...formData,
-                                    role: event.target.value as MemberRole,
-                                })
-                            }
-                            className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-                            required
-                        >
-                            <option value="Member">Member</option>
-                            <option value="Team Leader">Team Leader</option>
-                            <option value="Volunteer">Volunteer</option>
                         </select>
                     </div>
 
@@ -255,9 +234,10 @@ export default function Members() {
         ? Number(searchParams.get("departmentId"))
         : null;
 
-    const [members, setMembers] = useState<MemberRecord[]>(
-        initialMemberRecords
-    );
+    const [memberRows, setMemberRows] = useLocalData<Member[]>("members", initialMembers);
+    const [users] = useLocalData<UserRecord[]>("users", initialUsers);
+    const [departments] = useLocalData<Department[]>("departments", initialDepartments);
+    const members: MemberRecord[] = memberRows.map((member) => ({ ...member, role: memberIsManager(users, member.id) ? "Department Manager" : "Member" }));
 
     const [search, setSearch] = useState("");
     const [departmentFilter, setDepartmentFilter] = useState("all");
@@ -278,9 +258,7 @@ export default function Members() {
         if (isDepartmentManager) {
             if (user.departmentId === null) return [];
 
-            result = result.filter(
-                (member) => member.departmentId === user.departmentId
-            );
+            result = result.filter((member) => member.departmentId === user.departmentId && member.id !== user.memberId);
         }
 
         if (requestedDepartmentId !== null) {
@@ -294,6 +272,7 @@ export default function Members() {
         members,
         isDepartmentManager,
         user.departmentId,
+        user.memberId,
         requestedDepartmentId,
     ]);
 
@@ -332,7 +311,7 @@ export default function Members() {
         if (departmentId === null) return "Not assigned";
 
         return (
-            initialDepartments.find(
+        departments.find(
                 (department) => department.id === departmentId
             )?.name ?? "Unknown"
         );
@@ -355,24 +334,32 @@ export default function Members() {
     function handleSaveMember(data: MemberFormData) {
         if (!canManageMembers) return;
 
+        if (selectedMember?.role === "Department Manager" && data.departmentId !== selectedMember.departmentId) {
+            window.alert("Pour remplacer ce Department Manager, choisissez son remplaçant dans la gestion du département.");
+            return;
+        }
+        let savedMember: MemberRecord;
+        let updatedMembers: Member[];
         if (selectedMember) {
-            setMembers((current) =>
-                current.map((member) =>
-                    member.id === selectedMember.id
-                        ? { ...member, ...data }
-                        : member
-                )
-            );
+            savedMember = { ...selectedMember, ...data };
+            updatedMembers = memberRows.map((member) => member.id === selectedMember.id ? toMemberRow(savedMember) : member);
         } else {
-            const newMember: MemberRecord = {
-                id: Date.now(),
+            const normalizedEmail = data.email.trim().toLowerCase();
+            if (members.some((member) => member.email.trim().toLowerCase() === normalizedEmail)) {
+                window.alert("Un membre avec cette adresse e-mail existe déjà.");
+                return;
+            }
+            savedMember = {
+                id: Math.max(0, ...members.map((member) => member.id)) + 1,
                 ...data,
+                email: normalizedEmail,
                 status: "active",
                 joinedAt: new Date().toISOString().slice(0, 10),
             };
-
-            setMembers((current) => [newMember, ...current]);
+            updatedMembers = [toMemberRow(savedMember), ...memberRows];
         }
+        setMemberRows(updatedMembers);
+        appendActivity({ actorName: user.username, actorRole: user.role, action: selectedMember ? "Updated" : "Created", target: `Member ${savedMember.fullName}`, description: `${selectedMember ? "Updated" : "Added"} member ${savedMember.fullName}.`, departmentId: savedMember.departmentId, departmentName: getDepartmentName(savedMember.departmentId) });
 
         setIsModalOpen(false);
         setSelectedMember(null);
@@ -381,7 +368,7 @@ export default function Members() {
     function handleToggleStatus(id: number) {
         if (!canManageMembers) return;
 
-        setMembers((current) =>
+        setMemberRows((current) =>
             current.map((member) =>
                 member.id === id
                     ? {
@@ -394,6 +381,8 @@ export default function Members() {
                     : member
             )
         );
+        const member = members.find((item) => item.id === id);
+        if (member) appendActivity({ actorName: user.username, actorRole: user.role, action: "Updated", target: `Member ${member.fullName}`, description: `${member.status === "active" ? "Deactivated" : "Activated"} member ${member.fullName}.`, departmentId: member.departmentId, departmentName: getDepartmentName(member.departmentId) });
     }
 
     function handleDeleteMember(id: number) {
@@ -401,6 +390,10 @@ export default function Members() {
 
         const targetMember = members.find((member) => member.id === id);
         if (!targetMember) return;
+        if (targetMember.role === "Department Manager") {
+            window.alert("Change the department manager from the department page before deleting this member.");
+            return;
+        }
 
         const confirmed = window.confirm(
             `Are you sure you want to delete ${targetMember.fullName}?`
@@ -408,9 +401,10 @@ export default function Members() {
 
         if (!confirmed) return;
 
-        setMembers((current) =>
+        setMemberRows((current) =>
             current.filter((member) => member.id !== id)
         );
+        appendActivity({ actorName: user.username, actorRole: user.role, action: "Deleted", target: `Member ${targetMember.fullName}`, description: `Deleted member ${targetMember.fullName}.`, departmentId: targetMember.departmentId, departmentName: getDepartmentName(targetMember.departmentId) });
     }
 
     return (
@@ -532,7 +526,7 @@ export default function Members() {
                             className="rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-indigo-500"
                         >
                             <option value="all">All Departments</option>
-                            {initialDepartments.map((department) => (
+                            {departments.map((department) => (
                                 <option
                                     key={department.id}
                                     value={department.id}
@@ -722,6 +716,7 @@ export default function Members() {
             {canManageMembers && isModalOpen && (
                 <MemberDialog
                     member={selectedMember}
+                    departments={departments}
                     onClose={() => {
                         setIsModalOpen(false);
                         setSelectedMember(null);

@@ -15,7 +15,6 @@ import {
     ClipboardList,
     Bell,
     History,
-    ExternalLink,
     LogOut,
     Menu,
     X,
@@ -24,6 +23,9 @@ import {
 } from "lucide-react";
 
 import { initialDepartments } from "../../data/departmentsData";
+import { initialMembers } from "../../data/ membersData";
+import { useLocalData } from "../../data/localStore";
+import { initialUsers, ROLE_ID } from "../../data/usersData";
 
 export type AdminUser = {
     id: number;
@@ -117,6 +119,9 @@ const navigationGroups: {
 ];
 
 export default function AdminLayout() {
+    const [departments] = useLocalData("departments", initialDepartments);
+    const [members] = useLocalData("members", initialMembers);
+    const [users] = useLocalData("users", initialUsers);
     const [userRole, setUserRole] = useState<AdminUser["role"]>(() => {
         const savedRole = localStorage.getItem("campuspulse-demo-role");
 
@@ -135,9 +140,16 @@ export default function AdminLayout() {
         location.pathname.startsWith("/admin/departments")
     );
 
+    const selectedManager = userRole === "Department Manager"
+        ? users.find((account) => account.isActive && account.roleId === ROLE_ID.departmentManager && members.some((member) => member.id === account.memberId))
+        : undefined;
     const user: AdminUser = {
         ...DEMO_USER,
         role: userRole,
+        id: selectedManager?.id ?? (userRole === "HR" ? 2 : 1),
+        username: selectedManager?.username ?? (userRole === "HR" ? "hr" : DEMO_USER.username),
+        departmentId: selectedManager?.departmentId ?? (userRole === "Department Manager" ? null : null),
+        memberId: selectedManager?.memberId ?? null,
     };
 
     // Navigation autorisée selon le rôle
@@ -162,7 +174,7 @@ export default function AdminLayout() {
         location.pathname === notificationsPath;
 
     // Département actuellement consulté
-    const selectedDepartment = initialDepartments.find(
+    const selectedDepartment = departments.find(
         (department) =>
             location.pathname === `/admin/departments/${department.id}`
     );
@@ -201,7 +213,7 @@ export default function AdminLayout() {
     }
 
     // Le Department Manager voit uniquement son département
-    const visibleDepartments = initialDepartments.filter(
+    const visibleDepartments = departments.filter(
         (department) =>
             user.role !== "Department Manager" ||
             department.id === user.departmentId
@@ -411,14 +423,6 @@ export default function AdminLayout() {
 
                 {/* Bas de la sidebar */}
                 <div className="mt-auto border-t border-slate-100 p-5">
-
-                    <a
-                        href="/"
-                        className="mb-4 flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
-                    >
-                        <ExternalLink size={18} />
-                        Visit public website
-                    </a>
 
                     <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-3">
                         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 font-bold text-indigo-700">

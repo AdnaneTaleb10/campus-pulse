@@ -18,20 +18,25 @@ import { useEvents } from "../../data/eventsData";
 import { initialDepartments } from "../../data/departmentsData";
 import { initialApplications } from "../../data/applicationsData";
 import { initialActivityLogs } from "../../data/activityLogsData";
+import { useLocalData } from "../../data/localStore";
 
 export default function Dashboard() {
     const user = useOutletContext<AdminUser>();
 
     const events = useEvents();
+    const [members] = useLocalData("members", initialMembers);
+    const [departments] = useLocalData("departments", initialDepartments);
+    const [applications] = useLocalData("applications", initialApplications);
+    const [activityLogs] = useLocalData("activity", initialActivityLogs);
 
     const isManager = user.role === "Department Manager";
 
     // Department Manager: only data from their own department.
     const departmentMembers = isManager
-        ? initialMembers.filter(
+        ? members.filter(
             (member) => member.departmentId === user.departmentId
         )
-        : initialMembers;
+        : members;
 
     const departmentEvents = isManager
         ? events.filter(
@@ -41,21 +46,21 @@ export default function Dashboard() {
 
     // For a Department Manager, count every department except their own.
     const otherDepartments = isManager
-        ? initialDepartments.filter(
+        ? departments.filter(
             (department) => department.id !== user.departmentId
         )
-        : initialDepartments;
+        : departments;
 
-    const pendingApplications = initialApplications.filter(
+    const pendingApplications = applications.filter(
         (application) => application.status === "pending"
     ).length;
 
     // Activity logs are also restricted to the manager's department.
     const visibleActivityLogs = isManager
-        ? initialActivityLogs.filter(
+        ? activityLogs.filter(
             (activity) => activity.departmentId === user.departmentId
         )
-        : initialActivityLogs;
+        : activityLogs;
 
     const activities: ActivityItem[] = [...visibleActivityLogs]
         .sort(

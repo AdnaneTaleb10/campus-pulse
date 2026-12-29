@@ -5,6 +5,7 @@ import {
     useParams,
     Navigate,
 } from "react-router-dom";
+import { useState } from "react";
 
 import {
     ArrowLeft,
@@ -19,16 +20,19 @@ import {
     Circle,
     CalendarCheck,
     BriefcaseBusiness,
+    Pencil,
 } from "lucide-react";
 
 import type { AdminUser } from "../../layouts/admin/AdminLayout";
 
 import {
-    getDepartments,
-    initialDepartmentManagers,
+    initialDepartments,
+    type Department,
 } from "../../data/departmentsData";
-import { initialMembers } from "../../data/ membersData";
+import { initialMembers, type Member } from "../../data/ membersData";
+import { appendActivity, useLocalData } from "../../data/localStore";
 import { useEvents } from "../../data/eventsData";
+import { initialUsers, managerUserForDepartment, memberIsManager, ROLE_ID, type UserRecord } from "../../data/usersData";
 
 export default function DepartmentDetails() {
     const { id } = useParams();
@@ -36,16 +40,21 @@ export default function DepartmentDetails() {
 
     const user = useOutletContext<AdminUser>();
     const events = useEvents();
+    const [departments] = useLocalData<Department[]>("departments", initialDepartments);
+    const [allMembers] = useLocalData<Member[]>("members", initialMembers);
+    const [users, setUsers] = useLocalData<UserRecord[]>("users", initialUsers);
+    const [changingManager, setChangingManager] = useState(false);
+    const [newManagerId, setNewManagerId] = useState("");
 
     const departmentId = Number(id);
 
-    const department = getDepartments().find(
+    const department = departments.find(
         (item) => item.id === departmentId
     );
 
-    const departmentManager = initialDepartmentManagers.find(
-        (manager) => manager.id === department?.managerId
-    );
+    const managerUser = department ? managerUserForDepartment(users, department.id) : undefined;
+    const departmentManager = allMembers.find((member) => member.id === managerUser?.memberId);
+    const canChangeManager = user.role === "Club Leader" || user.role === "HR";
 
     // Department Manager can only access their own department.
     if (
@@ -90,9 +99,7 @@ export default function DepartmentDetails() {
         );
     }
 
-    const departmentMembers = initialMembers.filter(
-        (member) => member.departmentId === department.id
-    );
+    const departmentMembers = allMembers.filter((member) => member.departmentId === department.id);
 
     const departmentEvents = events
         .filter((event) => event.departmentId === department.id)
@@ -109,6 +116,32 @@ export default function DepartmentDetails() {
     const upcomingEvents = departmentEvents.filter(
         (event) => event.status === "upcoming"
     ).length;
+
+    function saveManagerChange() {
+        if (!canChangeManager || !department || !newManagerId) return;
+        const replacementId = Number(newManagerId);
+        const replacement = allMembers.find((member) => member.id === replacementId && !memberIsManager(users, member.id) && member.departmentId === department.id);
+        if (!replacement) return;
+        const usernameBase = replacement.email.split("@")[0].toLowerCase().replace(/[^a-z0-9.]/g, ".");
+        const usernames = new Set(users.map((account) => account.username));
+        let username = usernameBase;
+        let suffix = 2;
+        while (usernames.has(username)) username = `${usernameBase}${suffix++}`;
+        const priorAccount = users.find((account) => account.memberId === replacement.id);
+        const nextUserId = Math.max(0, ...users.map((account) => account.id)) + 1;
+        const updatedUsers = users.map((account) => {
+            if (account.id === managerUser?.id) return { ...account, isActive: false };
+            if (account.id === priorAccount?.id) return { ...account, roleId: ROLE_ID.departmentManager, departmentId: department.id, isActive: true };
+            return account;
+        });
+        setUsers(priorAccount ? updatedUsers : [...updatedUsers, {
+            id: nextUserId, username, passwordHash: "demo-only", roleId: ROLE_ID.departmentManager,
+            memberId: replacement.id, departmentId: department.id, isActive: true, createdAt: new Date().toISOString(),
+        }]);
+        appendActivity({ actorName: user.username, actorRole: user.role, action: "Updated", target: `Department ${department.name}`, description: `Changed department manager to ${replacement.fullName}.`, departmentId: department.id, departmentName: department.name });
+        setChangingManager(false);
+        setNewManagerId("");
+    }
 
     return (
         <div className="mx-auto max-w-7xl space-y-8">
@@ -186,9 +219,8 @@ export default function DepartmentDetails() {
                                 {departmentManager?.fullName ?? "Not assigned"}
                             </p>
 
-                            <p className="mt-1 text-xs text-slate-500">
-                                Department Manager
-                            </p>
+                            {canChangeManager && !changingManager && <button onClick={() => { setChangingManager(true); setNewManagerId(""); }} className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800"><Pencil size={13} /> Change manager</button>}
+                            {canChangeManager && changingManager && <div className="mt-2 flex flex-wrap gap-2"><select value={newManagerId} onChange={(event) => setNewManagerId(event.target.value)} className="max-w-48 rounded-lg border border-slate-200 px-2 py-1 text-xs"><option value="">Select a department member</option>{allMembers.filter((member) => member.departmentId === department.id && !memberIsManager(users, member.id)).map((member) => <option key={member.id} value={member.id}>{member.fullName}</option>)}</select><button onClick={saveManagerChange} disabled={!newManagerId} className="rounded-lg bg-indigo-600 px-2 py-1 text-xs font-semibold text-white disabled:opacity-50">Save</button><button onClick={() => setChangingManager(false)} className="rounded-lg border border-slate-200 px-2 py-1 text-xs">Cancel</button></div>}
                         </div>
                     </div>
 

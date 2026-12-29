@@ -8,10 +8,10 @@ export default function Events() {
     const events = useEvents();
     const [search, setSearch] = useState("");
 
-    const publishedEvents = useMemo(() => {
+    const visibleEvents = useMemo(() => {
         return events.filter(
             (event) =>
-                event.isPublished &&
+                event.status !== "cancelled" &&
                 `${event.title} ${event.category} ${event.location}`
                     .toLowerCase()
                     .includes(search.toLowerCase())
@@ -51,9 +51,9 @@ export default function Events() {
                 </div>
 
                 <div className="mt-10">
-                    {publishedEvents.length > 0 ? (
+                    {visibleEvents.length > 0 ? (
                         <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
-                            {publishedEvents.map((event) => (
+                            {visibleEvents.map((event) => (
                                 <PublicEventCard key={event.id} event={event} />
                             ))}
                         </div>

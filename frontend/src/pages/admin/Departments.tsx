@@ -18,14 +18,17 @@ import {
     initialDepartments,
     type Department,
 } from "../../data/departmentsData";
+import { initialMembers } from "../../data/ membersData";
+import { appendActivity, useLocalData } from "../../data/localStore";
+import { initialUsers, managerUserForDepartment, ROLE_ID, type UserRecord } from "../../data/usersData";
 
 export default function Departments() {
     const user = useOutletContext<AdminUser>();
     const navigate = useNavigate();
 
-    const [departments, setDepartments] = useState<Department[]>(
-        initialDepartments
-    );
+    const [departments, setDepartments] = useLocalData<Department[]>("departments", initialDepartments);
+    const [members, setMembers] = useLocalData("members", initialMembers);
+    const [users, setUsers] = useLocalData<UserRecord[]>("users", initialUsers);
 
     const [search, setSearch] = useState("");
     const [formOpen, setFormOpen] = useState(false);
@@ -92,7 +95,7 @@ export default function Departments() {
         setFormOpen(true);
     }
 
-    function handleSave(name: string, description: string) {
+    function handleSave(name: string, description: string, managerMemberId: number | null) {
         if (!canManageDepartments) return;
 
         const duplicate = departments.some(
@@ -127,7 +130,6 @@ export default function Departments() {
                     ) + 1,
                 name,
                 description,
-                managerId: null,
             };
 
             setDepartments((previous) => [
@@ -137,6 +139,41 @@ export default function Departments() {
 
             setNotification("Department created successfully.");
         }
+
+        const savedDepartmentId = editingDepartment?.id ?? Math.max(0, ...departments.map((item) => item.id)) + 1;
+        if (!editingDepartment && managerMemberId !== null) {
+            setMembers((current) => current.map((member) => member.id === managerMemberId ? { ...member, departmentId: savedDepartmentId } : member));
+        }
+        const existingManager = managerUserForDepartment(users, savedDepartmentId);
+        if (managerMemberId !== null && existingManager?.memberId !== managerMemberId) {
+            const managerMember = members.find((member) => member.id === managerMemberId);
+            if (!managerMember || (editingDepartment ? managerMember.departmentId !== savedDepartmentId : managerMember.departmentId !== null)) {
+                setNotification("Choose a member assigned to this department.");
+                return;
+            }
+            const baseUsername = managerMember.email.split("@")[0].toLowerCase().replace(/[^a-z0-9.]/g, ".");
+            const existingUsernames = new Set(users.map((item) => item.username));
+            let username = baseUsername;
+            let suffix = 2;
+            while (existingUsernames.has(username)) username = `${baseUsername}${suffix++}`;
+            const priorAccount = users.find((account) => account.memberId === managerMemberId);
+            const nextUserId = Math.max(0, ...users.map((item) => item.id)) + 1;
+            const updatedUsers = users.map((account) => {
+                if (account.id === existingManager?.id) return { ...account, isActive: false };
+                if (account.id === priorAccount?.id) return { ...account, roleId: ROLE_ID.departmentManager, departmentId: savedDepartmentId, isActive: true };
+                return account;
+            });
+            setUsers(priorAccount ? updatedUsers : [...updatedUsers, {
+                id: nextUserId, username, passwordHash: "demo-only", roleId: ROLE_ID.departmentManager,
+                memberId: managerMemberId, departmentId: savedDepartmentId, isActive: true,
+                createdAt: new Date().toISOString(),
+            }]);
+        }
+        if (managerMemberId !== null) {
+            const managerName = members.find((member) => member.id === managerMemberId)?.fullName ?? name;
+            appendActivity({ actorName: user.username, actorRole: user.role, action: existingManager ? "Updated" : "Created", target: `Department ${name}`, description: `${existingManager ? "Assigned" : "Created with"} ${managerName} as department manager.`, departmentId: savedDepartmentId, departmentName: name });
+        }
+        appendActivity({ actorName: user.username, actorRole: user.role, action: editingDepartment ? "Updated" : "Created", target: `Department ${name}`, description: `${editingDepartment ? "Updated" : "Created"} department ${name}.`, departmentId: savedDepartmentId, departmentName: name });
 
         setFormOpen(false);
         setEditingDepartment(null);
@@ -326,8 +363,11 @@ export default function Departments() {
             {/* Create / Edit form */}
             {canManageDepartments && formOpen && (
                 <DepartmentForm
+                    key={editingDepartment?.id ?? "new"}
                     department={editingDepartment}
                     onSave={handleSave}
+                    members={members}
+                    managerMemberId={editingDepartment ? managerUserForDepartment(users, editingDepartment.id)?.memberId ?? null : null}
                     onClose={() => {
                         setFormOpen(false);
                         setEditingDepartment(null);

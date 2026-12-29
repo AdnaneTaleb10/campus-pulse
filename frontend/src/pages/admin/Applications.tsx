@@ -16,26 +16,19 @@ import {
     initialApplications,
     type MembershipApplication,
 } from "../../data/applicationsData";
-
-// Simulation of the members created after acceptance.
-// In the real application, the backend must insert into the members table.
-type CreatedMember = {
-    full_name: string;
-    email: string;
-    phone: string | null;
-    department_id: number;
-    status: "active";
-    joined_at: string;
-};
+import { initialMembers, type Member } from "../../data/ membersData";
+import { initialDepartments } from "../../data/departmentsData";
+import { initialNotifications } from "../../data/notificationsData";
+import { appendActivity, useLocalData } from "../../data/localStore";
+import { type Notification } from "../../types/notification";
 
 export default function Applications() {
     const user = useOutletContext<AdminUser>();
 
-    const [applications, setApplications] =
-        useState<MembershipApplication[]>(initialApplications);
-
-    const [createdMembers, setCreatedMembers] =
-        useState<CreatedMember[]>([]);
+    const [applications, setApplications] = useLocalData<MembershipApplication[]>("applications", initialApplications);
+    const [members, setMembers] = useLocalData<Member[]>("members", initialMembers);
+    const [departments] = useLocalData("departments", initialDepartments);
+    const [, setNotifications] = useLocalData<Notification[]>("notifications", initialNotifications);
 
     const [search, setSearch] = useState("");
     const [filter, setFilter] =
@@ -78,7 +71,7 @@ export default function Applications() {
 
             // Avoid creating a duplicate member.
             const alreadyMember =
-                createdMembers.some(
+                members.some(
                     (member) =>
                         member.email.toLowerCase() ===
                         application.email.toLowerCase()
@@ -90,19 +83,16 @@ export default function Applications() {
             }
 
             // Simulate insertion into the members table.
-            const newMember: CreatedMember = {
-                full_name: application.fullName,
+            const newMember: Member = {
+                id: Math.max(0, ...members.map((member) => member.id)) + 1,
+                fullName: application.fullName,
                 email: application.email,
                 phone: application.phone,
-                department_id: departmentId,
+                departmentId,
                 status: "active",
-                joined_at: new Date().toISOString(),
+                joinedAt: new Date().toISOString().slice(0, 10),
             };
-
-            setCreatedMembers((previous) => [
-                ...previous,
-                newMember,
-            ]);
+            setMembers((previous) => [newMember, ...previous]);
         }
 
         // Keep the application record and update its decision.
@@ -120,6 +110,9 @@ export default function Applications() {
                     : item
             )
         );
+        const departmentName = departments.find((department) => department.id === departmentId)?.name ?? null;
+        appendActivity({ actorName: user.username, actorRole: user.role, action: status === "accepted" ? "Accepted" : "Rejected", target: `Application #${application.id}`, description: `${status === "accepted" ? "Accepted" : "Rejected"} the application of ${application.fullName}.`, departmentId, departmentName });
+        setNotifications((previous) => [{ id: Math.max(0, ...previous.map((item) => item.id)) + 1, title: `Application ${status}`, message: `The application of ${application.fullName} was ${status}.`, type: "application", createdAt: new Date().toISOString(), read: false }, ...previous]);
 
         setSelectedApplication(null);
     }
@@ -209,6 +202,7 @@ export default function Applications() {
             {selectedApplication && (
                 <ApplicationDetailsModal
                     application={selectedApplication}
+                    departments={departments}
                     onClose={() => setSelectedApplication(null)}
                     onAccept={handleAccept}
                     onReject={handleReject}

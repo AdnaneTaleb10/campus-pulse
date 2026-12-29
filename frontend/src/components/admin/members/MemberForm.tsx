@@ -38,7 +38,6 @@ export default function MemberForm({
             email: email.trim(),
             phone: phone.trim(),
             departmentId,
-            role: member?.role ?? "Member",
             status: member?.status ?? "active",
             joinedAt: member?.joinedAt ?? new Date().toISOString().slice(0, 10),
         });

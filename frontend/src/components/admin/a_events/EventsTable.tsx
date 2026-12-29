@@ -1,36 +1,24 @@
 
 import {
-    Eye,
-    EyeOff,
     Pencil,
     Trash2,
 } from "lucide-react";
 import type { ClubEvent } from "../../../data/eventsData";
+import type { Department } from "../../../data/departmentsData";
 
 type Props = {
     events: ClubEvent[];
+    departments: Department[];
     onEdit: (event: ClubEvent) => void;
     onDelete: (event: ClubEvent) => void;
-    onTogglePublish: (event: ClubEvent) => void;
 };
 
 export default function EventsTable({
                                         events,
+                                        departments,
                                         onEdit,
                                         onDelete,
-                                        onTogglePublish,
                                     }: Props) {
-    function getDepartmentName(id: number) {
-        const names: Record<number, string> = {
-            1: "Development",
-            2: "Design",
-            3: "Media",
-            4: "Events",
-        };
-
-        return names[id] ?? "Unknown";
-    }
-
     return (
         <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
             <div className="overflow-x-auto">
@@ -41,7 +29,7 @@ export default function EventsTable({
                         <th className="px-6 py-4 font-semibold">Department</th>
                         <th className="px-6 py-4 font-semibold">Date</th>
                         <th className="px-6 py-4 font-semibold">Status</th>
-                        <th className="px-6 py-4 font-semibold">Publication</th>
+                        <th className="px-6 py-4 font-semibold">Capacity</th>
                         <th className="px-6 py-4 text-right font-semibold">Actions</th>
                     </tr>
                     </thead>
@@ -59,7 +47,7 @@ export default function EventsTable({
                             </td>
 
                             <td className="px-6 py-4 text-gray-600">
-                                {getDepartmentName(event.departmentId)}
+                                {departments.find((department) => department.id === event.departmentId)?.name ?? "Unknown"}
                             </td>
 
                             <td className="px-6 py-4 text-gray-600">
@@ -72,33 +60,10 @@ export default function EventsTable({
                   </span>
                             </td>
 
-                            <td className="px-6 py-4">
-                                {event.isPublished ? (
-                                    <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-medium text-green-700">
-                      Published
-                    </span>
-                                ) : (
-                                    <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700">
-                      Draft
-                    </span>
-                                )}
-                            </td>
+                            <td className="px-6 py-4 text-gray-600">{event.capacity ?? "Unlimited"}</td>
 
                             <td className="px-6 py-4">
                                 <div className="flex justify-end gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => onTogglePublish(event)}
-                                        title={event.isPublished ? "Unpublish" : "Publish"}
-                                        className="rounded-lg p-2 text-gray-500 hover:bg-indigo-50 hover:text-indigo-600"
-                                    >
-                                        {event.isPublished ? (
-                                            <EyeOff size={17} />
-                                        ) : (
-                                            <Eye size={17} />
-                                        )}
-                                    </button>
-
                                     <button
                                         type="button"
                                         onClick={() => onEdit(event)}

@@ -1,42 +1,35 @@
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { X } from "lucide-react";
 
 import {
-    initialDepartmentManagers,
     type Department,
 } from "../../../data/departmentsData";
+import type { Member } from "../../../data/ membersData";
 
 type Props = {
     department: Department | null;
+    members: Member[];
+    managerMemberId: number | null;
     onSave: (
         name: string,
         description: string,
-        managerId: number
+        managerMemberId: number | null
     ) => void;
     onClose: () => void;
 };
 
 export default function DepartmentForm({
                                            department,
+    managerMemberId: currentManagerMemberId,
+    members,
                                            onSave,
                                            onClose,
                                        }: Props) {
-    const [name, setName] = useState("");
-    const [description, setDescription] = useState("");
-    const [managerId, setManagerId] = useState("");
+    const [name, setName] = useState(department?.name ?? "");
+    const [description, setDescription] = useState(department?.description ?? "");
+    const [managerId, setManagerId] = useState(currentManagerMemberId == null ? "" : String(currentManagerMemberId));
     const [error, setError] = useState("");
-
-    useEffect(() => {
-        setName(department?.name ?? "");
-        setDescription(department?.description ?? "");
-        setManagerId(
-            department?.managerId != null
-                ? String(department.managerId)
-                : ""
-        );
-        setError("");
-    }, [department]);
 
     function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -48,12 +41,12 @@ export default function DepartmentForm({
             return;
         }
 
-        if (!managerId) {
+        if (currentManagerMemberId != null && !managerId) {
             setError("Please select a department manager.");
             return;
         }
 
-        onSave(cleanName, description.trim(), Number(managerId));
+        onSave(cleanName, description.trim(), managerId ? Number(managerId) : null);
     }
 
     return (
@@ -113,7 +106,7 @@ export default function DepartmentForm({
 
                     <div>
                         <label className="mb-2 block text-sm font-semibold text-slate-700">
-                            Department Manager *
+                            Department Manager (optional)
                         </label>
                         <select
                             value={managerId}
@@ -122,11 +115,11 @@ export default function DepartmentForm({
                                 setError("");
                             }}
                             className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50"
-                            required
+                            required={currentManagerMemberId != null}
                         >
                             <option value="">Select a manager</option>
 
-                            {initialDepartmentManagers.map((manager) => (
+                            {members.filter((member) => department ? member.departmentId === department.id : member.departmentId === null).map((manager) => (
                                 <option
                                     key={manager.id}
                                     value={manager.id}

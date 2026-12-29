@@ -1,5 +1,6 @@
 
 import { useSyncExternalStore } from "react";
+import { readLocal, writeLocal } from "./localStore";
 
 export type EventCategory =
     | "Frontend"
@@ -25,13 +26,12 @@ export type ClubEvent = {
     location: string;
     capacity: number | null;
     status: EventStatus;
-    isPublished: boolean;
     departmentId: number;
     createdBy: number | null;
     createdAt: string;
 };
 
-let events: ClubEvent[] = [
+const initialEvents: ClubEvent[] = [
     {
         id: 1,
         title: "React Development Workshop",
@@ -42,7 +42,6 @@ let events: ClubEvent[] = [
         location: "Computer Science Department",
         capacity: 30,
         status: "upcoming",
-        isPublished: true,
         departmentId: 1,
         createdBy: 1,
         createdAt: "2026-12-20",
@@ -57,7 +56,6 @@ let events: ClubEvent[] = [
         location: "University Conference Room",
         capacity: 50,
         status: "upcoming",
-        isPublished: true,
         departmentId: 2,
         createdBy: 1,
         createdAt: "2026-12-21",
@@ -72,14 +70,15 @@ let events: ClubEvent[] = [
         location: "Laboratory 2",
         capacity: 25,
         status: "upcoming",
-        isPublished: false,
         departmentId: 3,
         createdBy: 1,
         createdAt: "2026-12-22",
     },
 ];
 
-let nextId = 4;
+let events: ClubEvent[] = readLocal("events", initialEvents);
+
+let nextId = Math.max(0, ...events.map((event) => event.id)) + 1;
 const listeners = new Set<() => void>();
 
 function notify() {
@@ -100,16 +99,18 @@ export function useEvents() {
 }
 
 export function addEvent(
-    data: Omit<ClubEvent, "id" | "createdAt" | "createdBy">
+    data: Omit<ClubEvent, "id" | "createdAt" | "createdBy">,
+    createdBy: number | null = null,
 ) {
     const newEvent: ClubEvent = {
         ...data,
         id: nextId++,
-        createdBy: 1,
+        createdBy,
         createdAt: new Date().toISOString().slice(0, 10),
     };
 
     events = [...events, newEvent];
+    writeLocal("events", events);
     notify();
 }
 
@@ -117,19 +118,12 @@ export function updateEvent(id: number, data: Partial<ClubEvent>) {
     events = events.map((event) =>
         event.id === id ? { ...event, ...data } : event
     );
+    writeLocal("events", events);
     notify();
 }
 
 export function deleteEvent(id: number) {
     events = events.filter((event) => event.id !== id);
-    notify();
-}
-
-export function toggleEventPublication(id: number) {
-    events = events.map((event) =>
-        event.id === id
-            ? { ...event, isPublished: !event.isPublished }
-            : event
-    );
+    writeLocal("events", events);
     notify();
 }

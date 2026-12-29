@@ -23,7 +23,7 @@ export const initialApplications: MembershipApplication[] = [
         fullName: "Ahmed Benali",
         email: "ahmed@example.com",
         phone: "0550123456",
-        departmentId: null,
+        departmentId: 1,
         answers: JSON.stringify({
             motivation: "I want to improve my programming skills.",
             experience: "Basic knowledge of JavaScript and Python.",
@@ -38,7 +38,7 @@ export const initialApplications: MembershipApplication[] = [
         fullName: "Sara Mansouri",
         email: "sara@example.com",
         phone: "0660123456",
-        departmentId: null,
+        departmentId: 2,
         answers: JSON.stringify({
             motivation: "I am interested in graphic design.",
             experience: "I have experience with Figma.",
@@ -72,11 +72,4 @@ export const initialApplications: MembershipApplication[] = [
         submittedAt: "2026-12-10",
         reviewedAt: "2026-12-12",
     },
-];
-
-export const departmentOptions = [
-    { id: 1, name: "Development" },
-    { id: 2, name: "Design" },
-    { id: 3, name: "Media" },
-    { id: 4, name: "Events" },
 ];

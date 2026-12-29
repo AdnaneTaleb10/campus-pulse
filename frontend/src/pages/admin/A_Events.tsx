@@ -10,20 +10,23 @@ import EventsTable from "../../components/admin/a_events/EventsTable.tsx";
 import {
     addEvent,
     deleteEvent,
-    toggleEventPublication,
     updateEvent,
     useEvents,
     type ClubEvent,
+    type EventStatus,
 } from "../../data/eventsData";
 
 import type { EventFormData } from "../../components/admin/a_events/EventForm";
 import type { AdminUser } from "../../layouts/admin/AdminLayout";
+import { initialDepartments } from "../../data/departmentsData";
+import { appendActivity, useLocalData } from "../../data/localStore";
 
-type Filter = "all" | "published" | "draft";
+type Filter = "all" | EventStatus;
 
 export default function Events() {
     const user = useOutletContext<AdminUser>();
     const allEvents = useEvents();
+    const [departments] = useLocalData("departments", initialDepartments);
 
     const [searchParams] = useSearchParams();
 
@@ -80,8 +83,7 @@ export default function Events() {
 
             const matchesFilter =
                 filter === "all" ||
-                (filter === "published" && event.isPublished) ||
-                (filter === "draft" && !event.isPublished);
+                event.status === filter;
 
             return matchesSearch && matchesFilter;
         });
@@ -119,13 +121,14 @@ export default function Events() {
             if (!canManageEvent(editingEvent)) return;
 
             updateEvent(editingEvent.id, safeData);
+            appendActivity({ actorName: user.username, actorRole: user.role, action: "Updated", target: `Event #${editingEvent.id}`, description: `Updated event ${safeData.title}.`, departmentId: safeData.departmentId, departmentName: departments.find((item) => item.id === safeData.departmentId)?.name ?? null });
         } else {
             if (!canManageAll && !hasDepartment) return;
 
             addEvent({
                 ...safeData,
-                isPublished: false,
-            });
+            }, user.id);
+            appendActivity({ actorName: user.username, actorRole: user.role, action: "Created", target: `Event ${safeData.title}`, description: `Created event ${safeData.title}.`, departmentId: safeData.departmentId, departmentName: departments.find((item) => item.id === safeData.departmentId)?.name ?? null });
         }
 
         setIsModalOpen(false);
@@ -141,13 +144,8 @@ export default function Events() {
 
         if (confirmed) {
             deleteEvent(event.id);
+            appendActivity({ actorName: user.username, actorRole: user.role, action: "Deleted", target: `Event #${event.id}`, description: `Deleted event ${event.title}.`, departmentId: event.departmentId, departmentName: departments.find((item) => item.id === event.departmentId)?.name ?? null });
         }
-    }
-
-    function handleTogglePublish(event: ClubEvent) {
-        if (!canManageEvent(event)) return;
-
-        toggleEventPublication(event.id);
     }
 
     function handleEdit(event: ClubEvent) {
@@ -211,8 +209,10 @@ export default function Events() {
                     {(
                         [
                             ["all", "All Events"],
-                            ["published", "Published"],
-                            ["draft", "Drafts"],
+                            ["upcoming", "Upcoming"],
+                            ["ongoing", "Ongoing"],
+                            ["completed", "Completed"],
+                            ["cancelled", "Cancelled"],
                         ] as [Filter, string][]
                     ).map(([value, label]) => (
                         <button
@@ -233,9 +233,9 @@ export default function Events() {
 
             <EventsTable
                 events={visibleEvents}
+                departments={departments}
                 onEdit={handleEdit}
                 onDelete={handleDelete}
-                onTogglePublish={handleTogglePublish}
             />
 
             {isModalOpen && (

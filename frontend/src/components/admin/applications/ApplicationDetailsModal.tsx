@@ -12,13 +12,11 @@ import {
 import type {
     MembershipApplication,
 } from "../../../data/applicationsData";
-
-import {
-    departmentOptions,
-} from "../../../data/applicationsData";
+import type { Department } from "../../../data/departmentsData";
 
 type Props = {
     application: MembershipApplication;
+    departments: Department[];
     onClose: () => void;
     onAccept: (departmentId: number) => void;
     onReject: () => void;
@@ -26,6 +24,7 @@ type Props = {
 
 export default function ApplicationDetailsModal({
                                                     application,
+                                                    departments,
                                                     onClose,
                                                     onAccept,
                                                     onReject,
@@ -183,7 +182,7 @@ export default function ApplicationDetailsModal({
                             >
                                 <option value="">Select a department</option>
 
-                                {departmentOptions.map((department) => (
+                                {departments.map((department) => (
                                     <option
                                         key={department.id}
                                         value={department.id}

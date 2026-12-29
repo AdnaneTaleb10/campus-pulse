@@ -6,11 +6,13 @@ import EventsGrid from "../../components/client/events/EventsGrid";
 import EventsEmptyState from "../../components/client/events/EventsEmptyState";
 import { useEvents } from "../../data/eventsData";
 import { initialDepartments } from "../../data/departmentsData";
+import { useLocalData } from "../../data/localStore";
 
 import type { Event } from "../../components/client/events/EventCard";
 
 function Events() {
   const demoEvents = useEvents();
+  const [departments] = useLocalData("departments", initialDepartments);
   const events: Event[] = demoEvents.map((event) => ({
     id: event.id,
     title: event.title,
@@ -21,8 +23,8 @@ function Events() {
     capacity: event.capacity ?? 0,
     status: event.status,
     department_name:
-      initialDepartments.find((department) => department.id === event.departmentId)?.name ?? "",
-  }));
+      departments.find((department) => department.id === event.departmentId)?.name ?? "",
+  })).filter((event) => event.status !== "cancelled");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [status, setStatus] = useState("");

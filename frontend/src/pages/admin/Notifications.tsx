@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { CheckCheck, Trash2, Bell } from "lucide-react";
 
 import NotificationStats from "../../components/admin/notifications/NotificationStats";
@@ -13,30 +13,10 @@ import type {
     Notification,
     NotificationType,
 } from "../../types/notification";
-
-const STORAGE_KEY = "campuspulse-admin-notifications";
-
-function loadNotifications(): Notification[] {
-    try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-
-        if (saved) {
-            const parsed: unknown = JSON.parse(saved);
-
-            if (Array.isArray(parsed)) {
-                return parsed as Notification[];
-            }
-        }
-    } catch {
-        console.error("Unable to load notifications.");
-    }
-
-    return initialNotifications;
-}
+import { useLocalData } from "../../data/localStore";
 
 export default function Notifications() {
-    const [notifications, setNotifications] =
-        useState<Notification[]>(loadNotifications);
+    const [notifications, setNotifications] = useLocalData<Notification[]>("notifications", initialNotifications);
 
     const [search, setSearch] = useState("");
 
@@ -45,14 +25,6 @@ export default function Notifications() {
 
     const [typeFilter, setTypeFilter] =
         useState<NotificationType | "all">("all");
-
-    // Sauvegarde locale pour les tests frontend uniquement.
-    useEffect(() => {
-        localStorage.setItem(
-            STORAGE_KEY,
-            JSON.stringify(notifications)
-        );
-    }, [notifications]);
 
     // Filtrage des notifications
     const filteredNotifications = useMemo(() => {

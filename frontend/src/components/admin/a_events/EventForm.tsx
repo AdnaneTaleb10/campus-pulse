@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
     initialDepartments,
 } from "../../../data/departmentsData";
+import { useLocalData } from "../../../data/localStore";
 import type {
     ClubEvent,
     EventCategory,
@@ -46,6 +47,7 @@ export default function EventForm({
                                       onSubmit,
                                       onCancel,
                                   }: Props) {
+    const [departments] = useLocalData("departments", initialDepartments);
     const [title, setTitle] = useState(initialEvent?.title ?? "");
     const [description, setDescription] = useState(
         initialEvent?.description ?? ""
@@ -88,7 +90,6 @@ export default function EventForm({
             location: location.trim(),
             capacity: capacity ? Number(capacity) : null,
             status,
-            isPublished: initialEvent?.isPublished ?? false,
             departmentId: finalDepartmentId,
         });
     }
@@ -208,7 +209,7 @@ export default function EventForm({
                 >
                     <option value="">Select a department</option>
 
-                    {initialDepartments
+                    {departments
                         .filter((department) =>
                             canChooseDepartment
                                 ? true

@@ -11,15 +11,13 @@ import ActivityFilters, {
 } from "../../components/admin/activity Logs/ActivityFilters";
 import ActivityTable from "../../components/admin/activity Logs/ActivityTable";
 
-import {
-    initialActivityLogs,
-    type ActivityLog,
-} from "../../data/activityLogsData";
+import { initialActivityLogs, type ActivityLog } from "../../data/activityLogsData";
+import { useLocalData } from "../../data/localStore";
 
 export default function ActivityLogs() {
     const user = useOutletContext<AdminUser>();
 
-    const [logs] = useState<ActivityLog[]>(initialActivityLogs);
+    const [logs] = useLocalData<ActivityLog[]>("activity", initialActivityLogs);
 
     const [search, setSearch] = useState("");
     const [filter, setFilter] = useState<ActivityFilter>("all");

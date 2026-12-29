@@ -1,4 +1,8 @@
 import { useState, type FormEvent } from "react";
+import { initialApplications, type MembershipApplication } from "../../../data/applicationsData";
+import { initialNotifications } from "../../../data/notificationsData";
+import { useLocalData } from "../../../data/localStore";
+import type { Notification } from "../../../types/notification";
 
 type Department = {
   id: number;
@@ -13,6 +17,8 @@ type ApplicationFormProps = {
 function ApplicationForm({ departments, onSuccess }: ApplicationFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [applications, setApplications] = useLocalData<MembershipApplication[]>("applications", initialApplications);
+  const [, setNotifications] = useLocalData<Notification[]>("notifications", initialNotifications);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -23,29 +29,19 @@ function ApplicationForm({ departments, onSuccess }: ApplicationFormProps) {
     setError("");
 
     try {
-      const response = await fetch("/api/applications", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          full_name: formData.get("full_name"),
-          email: formData.get("email"),
-          phone: formData.get("phone"),
-          department_id: Number(formData.get("department_id")),
-          answers: {
-            motivation: formData.get("motivation"),
-            skills: formData.get("skills"),
-          },
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Could not submit your application.");
-      }
-
+      const email = String(formData.get("email")).trim().toLowerCase();
+      if (applications.some((application) => application.email.toLowerCase() === email && application.status === "pending")) throw new Error("An application with this email is already pending.");
+      const nextId = Math.max(0, ...applications.map((item) => item.id)) + 1;
+      setApplications((current) => [{
+        id: nextId,
+        fullName: String(formData.get("full_name")).trim(),
+        email,
+        phone: String(formData.get("phone") || "").trim() || null,
+        departmentId: Number(formData.get("department_id")),
+        answers: JSON.stringify({ motivation: formData.get("motivation"), skills: formData.get("skills") }),
+        status: "pending", reviewedBy: null, submittedAt: new Date().toISOString(), reviewedAt: null,
+      }, ...current]);
+      setNotifications((current) => [{ id: Math.max(0, ...current.map((item) => item.id)) + 1, title: "New membership application", message: `${String(formData.get("full_name")).trim()} submitted an application.`, type: "application", createdAt: new Date().toISOString(), read: false }, ...current]);
       onSuccess();
     } catch (error) {
       setError(
