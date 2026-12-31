@@ -20,7 +20,7 @@ import {
 } from "../../data/departmentsData";
 import { initialMembers } from "../../data/ membersData";
 import { appendActivity, useLocalData } from "../../data/localStore";
-import { initialUsers, managerUserForDepartment, ROLE_ID, type UserRecord } from "../../data/usersData";
+import { initialUsers, managerUserForDepartment, memberIsManager, ROLE_ID, type UserRecord } from "../../data/usersData";
 
 export default function Departments() {
     const user = useOutletContext<AdminUser>();
@@ -44,19 +44,12 @@ export default function Departments() {
     const canManageDepartments =
         user.role === "Club Leader" || user.role === "HR";
 
-    // Department Manager only sees their assigned department.
+    const assignedDepartmentName = departments.find(
+        (department) => department.id === user.departmentId
+    )?.name ?? "Not assigned";
+
     const visibleDepartments = useMemo(() => {
         let result = departments;
-
-        if (isDepartmentManager) {
-            if (user.departmentId === null) {
-                return [];
-            }
-
-            result = result.filter(
-                (department) => department.id === user.departmentId
-            );
-        }
 
         const term = search.trim().toLowerCase();
 
@@ -71,13 +64,12 @@ export default function Departments() {
         return result;
     }, [
         departments,
-        isDepartmentManager,
         search,
-        user.departmentId,
     ]);
 
     // Open the existing department details page.
     function handleView(department: Department) {
+        if (isDepartmentManager && department.id !== user.departmentId) return;
         navigate(`/admin/departments/${department.id}`);
     }
 
@@ -98,6 +90,11 @@ export default function Departments() {
     function handleSave(name: string, description: string, managerMemberId: number | null) {
         if (!canManageDepartments) return;
 
+        if (!editingDepartment && managerMemberId === null) {
+            setNotification("Please select a department manager.");
+            return;
+        }
+
         const duplicate = departments.some(
             (department) =>
                 department.name.toLowerCase() === name.toLowerCase() &&
@@ -110,6 +107,23 @@ export default function Departments() {
             );
             return;
         }
+
+        const savedDepartmentId = editingDepartment?.id ?? Math.max(0, ...departments.map((item) => item.id)) + 1;
+        const selectedManager = managerMemberId === null
+            ? null
+            : members.find((member) => member.id === managerMemberId) ?? null;
+        if (managerMemberId !== null && (
+            !selectedManager ||
+            selectedManager.status !== "active" ||
+            selectedManager.departmentId === null ||
+            selectedManager.departmentId === savedDepartmentId ||
+            memberIsManager(users, selectedManager.id)
+        )) {
+            setNotification("Choose an active member who is not already a department manager.");
+            return;
+        }
+
+        const existingManager = managerUserForDepartment(users, savedDepartmentId);
 
         if (editingDepartment) {
             setDepartments((previous) =>
@@ -140,17 +154,11 @@ export default function Departments() {
             setNotification("Department created successfully.");
         }
 
-        const savedDepartmentId = editingDepartment?.id ?? Math.max(0, ...departments.map((item) => item.id)) + 1;
-        if (!editingDepartment && managerMemberId !== null) {
+        if (managerMemberId !== null && selectedManager !== null) {
             setMembers((current) => current.map((member) => member.id === managerMemberId ? { ...member, departmentId: savedDepartmentId } : member));
         }
-        const existingManager = managerUserForDepartment(users, savedDepartmentId);
         if (managerMemberId !== null && existingManager?.memberId !== managerMemberId) {
-            const managerMember = members.find((member) => member.id === managerMemberId);
-            if (!managerMember || (editingDepartment ? managerMember.departmentId !== savedDepartmentId : managerMember.departmentId !== null)) {
-                setNotification("Choose a member assigned to this department.");
-                return;
-            }
+            const managerMember = selectedManager!;
             const baseUsername = managerMember.email.split("@")[0].toLowerCase().replace(/[^a-z0-9.]/g, ".");
             const existingUsernames = new Set(users.map((item) => item.username));
             let username = baseUsername;
@@ -195,7 +203,7 @@ export default function Departments() {
 
                     <p className="mt-2 text-slate-500">
                         {isDepartmentManager
-                            ? "View your assigned department."
+                            ? "Browse all departments. You can open your assigned department."
                             : "Manage and explore your club departments."}
                     </p>
                 </div>
@@ -227,7 +235,7 @@ export default function Departments() {
 
                     <p className="mt-1 text-sm text-indigo-700">
                         {isDepartmentManager
-                            ? "You can only view your assigned department. Creating and editing departments is not available for your role."
+                            ? "You can browse all departments, but can only open your assigned department. Creating and editing departments is not available for your role."
                             : "You can view, create and update departments."}
                     </p>
                 </div>
@@ -245,8 +253,8 @@ export default function Departments() {
                                     : "Total Departments"}
                             </p>
 
-                            <h2 className="mt-3 text-3xl font-bold text-slate-900">
-                                {visibleDepartments.length}
+                            <h2 className={`mt-3 font-bold text-slate-900 ${isDepartmentManager ? "break-words text-xl" : "text-3xl"}`}>
+                                {isDepartmentManager ? assignedDepartmentName : visibleDepartments.length}
                             </h2>
                         </div>
 
@@ -282,9 +290,7 @@ export default function Departments() {
                 <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                     <div>
                         <h2 className="text-xl font-bold text-slate-900">
-                            {isDepartmentManager
-                                ? "My Department"
-                                : "All Departments"}
+                            All Departments
                         </h2>
 
                         <p className="mt-1 text-sm text-slate-500">
@@ -334,6 +340,7 @@ export default function Departments() {
                             <DepartmentCard
                                 key={department.id}
                                 department={department}
+                                canView={!isDepartmentManager || department.id === user.departmentId}
                                 canEdit={canManageDepartments}
                                 onView={handleView}
                                 onEdit={openEditForm}
@@ -365,9 +372,14 @@ export default function Departments() {
                 <DepartmentForm
                     key={editingDepartment?.id ?? "new"}
                     department={editingDepartment}
+                    departments={departments}
                     onSave={handleSave}
-                    members={members}
-                    managerMemberId={editingDepartment ? managerUserForDepartment(users, editingDepartment.id)?.memberId ?? null : null}
+                    members={members.filter((member) =>
+                        member.status === "active" &&
+                        member.departmentId !== null &&
+                        member.departmentId !== editingDepartment?.id &&
+                        !memberIsManager(users, member.id)
+                    )}
                     onClose={() => {
                         setFormOpen(false);
                         setEditingDepartment(null);

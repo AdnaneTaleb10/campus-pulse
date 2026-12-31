@@ -139,17 +139,19 @@ export default function Dashboard() {
                         color="indigo"
                     />
 
-                    <StatCard
-                        title="Total Events"
-                        value={departmentEvents.length}
-                        description={
-                            isManager
-                                ? "Events in your department"
-                                : "Events in your workspace"
-                        }
-                        icon={<CalendarDays size={23} />}
-                        color="violet"
-                    />
+                    {user.role !== "HR" && (
+                        <StatCard
+                            title="Total Events"
+                            value={departmentEvents.length}
+                            description={
+                                isManager
+                                    ? "Events in your department"
+                                    : "Events in your workspace"
+                            }
+                            icon={<CalendarDays size={23} />}
+                            color="violet"
+                        />
+                    )}
 
                     {!isManager && (
                         <StatCard

@@ -1,7 +1,8 @@
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useOutletContext, useSearchParams } from "react-router-dom";
 import {
+    ArrowLeft,
     Users,
     Plus,
     Search,
@@ -20,6 +21,8 @@ import { initialMembers, type Member } from "../../data/ membersData.ts";
 import { initialDepartments, type Department } from "../../data/departmentsData";
 import { appendActivity, useLocalData } from "../../data/localStore";
 import { initialUsers, memberIsManager, type UserRecord } from "../../data/usersData";
+import ActionDialog from "../../components/admin/shared/ActionDialog";
+import FilterDropdown from "../../components/shared/FilterDropdown";
 
 type MemberRole = "Member" | "Department Manager";
 type MemberStatus = Member["status"];
@@ -36,6 +39,8 @@ type MemberRecord = {
 };
 
 type MemberFormData = Omit<MemberRecord, "id">;
+
+const MEMBERS_PER_PAGE = 7;
 
 function toMemberRow(member: MemberRecord): Member {
     return {
@@ -79,6 +84,11 @@ function MemberDialog({ member, departments, onClose, onSave }: MemberDialogProp
 
         if (!/\S+@\S+\.\S+/.test(formData.email)) {
             setError("Please enter a valid email address.");
+            return;
+        }
+
+        if (!member && formData.departmentId === null) {
+            setError("Please select a department.");
             return;
         }
 
@@ -177,7 +187,7 @@ function MemberDialog({ member, departments, onClose, onSave }: MemberDialogProp
 
                     <div>
                         <label className="mb-2 block text-sm font-medium text-slate-700">
-                            Department (optional)
+                            Department{member ? " (optional)" : " *"}
                         </label>
                         <select
                             value={formData.departmentId ?? ""}
@@ -190,6 +200,7 @@ function MemberDialog({ member, departments, onClose, onSave }: MemberDialogProp
                                 })
                             }
                             disabled={member?.role === "Department Manager"}
+                            required={!member}
                             className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
                         >
                             <option value="">Select department</option>
@@ -242,10 +253,17 @@ export default function Members() {
     const [search, setSearch] = useState("");
     const [departmentFilter, setDepartmentFilter] = useState("all");
     const [statusFilter, setStatusFilter] = useState("all");
+    const [currentPage, setCurrentPage] = useState(1);
 
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [selectedMember, setSelectedMember] =
         useState<MemberRecord | null>(null);
+    const [feedback, setFeedback] = useState<{
+        title: string;
+        message: string;
+        confirmLabel?: string;
+        onConfirm?: () => void;
+    } | null>(null);
 
     const isDepartmentManager = user.role === "Department Manager";
 
@@ -297,6 +315,21 @@ export default function Members() {
         });
     }, [visibleMembers, search, departmentFilter, statusFilter]);
 
+    const totalPages = Math.max(1, Math.ceil(filteredMembers.length / MEMBERS_PER_PAGE));
+    const startIndex = (currentPage - 1) * MEMBERS_PER_PAGE;
+    const currentMembers = filteredMembers.slice(startIndex, startIndex + MEMBERS_PER_PAGE);
+    const visiblePages = Array.from({ length: totalPages }, (_, index) => index + 1).filter(
+        (page) => page === 1 || page === totalPages || Math.abs(page - currentPage) <= 1,
+    );
+
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [search, departmentFilter, statusFilter, requestedDepartmentId]);
+
+    useEffect(() => {
+        setCurrentPage((page) => Math.min(page, totalPages));
+    }, [totalPages]);
+
     const totalMembers = visibleMembers.length;
 
     const activeMembers = visibleMembers.filter(
@@ -335,7 +368,10 @@ export default function Members() {
         if (!canManageMembers) return;
 
         if (selectedMember?.role === "Department Manager" && data.departmentId !== selectedMember.departmentId) {
-            window.alert("Pour remplacer ce Department Manager, choisissez son remplaçant dans la gestion du département.");
+            setFeedback({
+                title: "Manager change required",
+                message: "To replace this Department Manager, choose their replacement from the department management page.",
+            });
             return;
         }
         let savedMember: MemberRecord;
@@ -346,7 +382,10 @@ export default function Members() {
         } else {
             const normalizedEmail = data.email.trim().toLowerCase();
             if (members.some((member) => member.email.trim().toLowerCase() === normalizedEmail)) {
-                window.alert("Un membre avec cette adresse e-mail existe déjà.");
+                setFeedback({
+                    title: "Email already in use",
+                    message: "A member with this email address already exists. Use a different email address.",
+                });
                 return;
             }
             savedMember = {
@@ -391,20 +430,22 @@ export default function Members() {
         const targetMember = members.find((member) => member.id === id);
         if (!targetMember) return;
         if (targetMember.role === "Department Manager") {
-            window.alert("Change the department manager from the department page before deleting this member.");
+            setFeedback({
+                title: "Manager cannot be deleted here",
+                message: "Change the department manager from the department page before deleting this member.",
+            });
             return;
         }
 
-        const confirmed = window.confirm(
-            `Are you sure you want to delete ${targetMember.fullName}?`
-        );
-
-        if (!confirmed) return;
-
-        setMemberRows((current) =>
-            current.filter((member) => member.id !== id)
-        );
-        appendActivity({ actorName: user.username, actorRole: user.role, action: "Deleted", target: `Member ${targetMember.fullName}`, description: `Deleted member ${targetMember.fullName}.`, departmentId: targetMember.departmentId, departmentName: getDepartmentName(targetMember.departmentId) });
+        setFeedback({
+            title: "Delete member?",
+            message: `Are you sure you want to delete ${targetMember.fullName}? This action cannot be undone.`,
+            confirmLabel: "Delete member",
+            onConfirm: () => {
+                setMemberRows((current) => current.filter((member) => member.id !== id));
+                appendActivity({ actorName: user.username, actorRole: user.role, action: "Deleted", target: `Member ${targetMember.fullName}`, description: `Deleted member ${targetMember.fullName}.`, departmentId: targetMember.departmentId, departmentName: getDepartmentName(targetMember.departmentId) });
+            },
+        });
     }
 
     return (
@@ -518,34 +559,32 @@ export default function Members() {
                     </div>
 
                     {!isDepartmentManager && (
-                        <select
+                        <FilterDropdown
                             value={departmentFilter}
-                            onChange={(event) =>
-                                setDepartmentFilter(event.target.value)
-                            }
-                            className="rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-indigo-500"
-                        >
-                            <option value="all">All Departments</option>
-                            {departments.map((department) => (
-                                <option
-                                    key={department.id}
-                                    value={department.id}
-                                >
-                                    {department.name}
-                                </option>
-                            ))}
-                        </select>
+                            onChange={setDepartmentFilter}
+                            label="Department"
+                            className="sm:w-56"
+                            options={[
+                                { label: "All Departments", value: "all" },
+                                ...departments.map((department) => ({
+                                    label: department.name,
+                                    value: String(department.id),
+                                })),
+                            ]}
+                        />
                     )}
 
-                    <select
+                    <FilterDropdown
                         value={statusFilter}
-                        onChange={(event) => setStatusFilter(event.target.value)}
-                        className="rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-indigo-500"
-                    >
-                        <option value="all">All Statuses</option>
-                        <option value="active">Active</option>
-                        <option value="inactive">Inactive</option>
-                    </select>
+                        onChange={setStatusFilter}
+                        label="Status"
+                        className="sm:w-48"
+                        options={[
+                            { label: "All Statuses", value: "all" },
+                            { label: "Active", value: "active" },
+                            { label: "Inactive", value: "inactive" },
+                        ]}
+                    />
                 </div>
 
                 <div className="overflow-x-auto">
@@ -580,7 +619,7 @@ export default function Members() {
                         </thead>
 
                         <tbody className="divide-y divide-slate-100">
-                        {filteredMembers.map((member) => (
+                        {currentMembers.map((member) => (
                             <tr
                                 key={member.id}
                                 className="transition hover:bg-slate-50/70"
@@ -708,8 +747,65 @@ export default function Members() {
                     </table>
                 </div>
 
-                <div className="border-t border-slate-100 px-6 py-4 text-sm text-slate-500">
-                    Showing {filteredMembers.length} of {totalMembers} members
+                <div className="flex flex-col gap-4 border-t border-slate-100 bg-white px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="text-sm text-slate-500">
+                        Showing{" "}
+                        <span className="font-semibold text-slate-900">
+                            {filteredMembers.length === 0 ? 0 : startIndex + 1}
+                        </span>
+                        {" - "}
+                        <span className="font-semibold text-slate-900">
+                            {Math.min(startIndex + MEMBERS_PER_PAGE, filteredMembers.length)}
+                        </span>
+                        {" of "}
+                        <span className="font-semibold text-slate-900">
+                            {filteredMembers.length}
+                        </span>
+                        {" members"}
+                    </div>
+
+                    <div className="flex items-center justify-end gap-1.5">
+                        <button
+                            onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                            disabled={currentPage === 1}
+                            className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-600 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-slate-200 disabled:hover:bg-white disabled:hover:text-slate-600"
+                        >
+                            <ArrowLeft size={15} />
+                            <span className="hidden sm:inline">Previous</span>
+                        </button>
+
+                        {visiblePages.map((page, index) => {
+                            const previousPage = visiblePages[index - 1];
+
+                            return (
+                                <span key={page} className="flex items-center gap-1.5">
+                                    {previousPage && page - previousPage > 1 && (
+                                        <span className="px-1 text-sm text-slate-400">...</span>
+                                    )}
+                                    <button
+                                        onClick={() => setCurrentPage(page)}
+                                        aria-current={currentPage === page ? "page" : undefined}
+                                        className={`h-9 min-w-9 rounded-lg px-3 text-sm font-semibold transition ${
+                                            currentPage === page
+                                                ? "bg-indigo-600 text-white shadow-sm shadow-indigo-200"
+                                                : "border border-transparent text-slate-600 hover:border-slate-200 hover:bg-slate-50"
+                                        }`}
+                                    >
+                                        {page}
+                                    </button>
+                                </span>
+                            );
+                        })}
+
+                        <button
+                            onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
+                            disabled={currentPage === totalPages}
+                            className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-600 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-slate-200 disabled:hover:bg-white disabled:hover:text-slate-600"
+                        >
+                            <span className="hidden sm:inline">Next</span>
+                            <ArrowLeft size={15} className="rotate-180" />
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -722,6 +818,14 @@ export default function Members() {
                         setSelectedMember(null);
                     }}
                     onSave={handleSaveMember}
+                />
+            )}
+
+            {feedback && (
+                <ActionDialog
+                    {...feedback}
+                    variant={feedback.onConfirm ? "danger" : "info"}
+                    onClose={() => setFeedback(null)}
                 />
             )}
         </div>

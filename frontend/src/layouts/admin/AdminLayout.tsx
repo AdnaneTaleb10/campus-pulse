@@ -1,3 +1,4 @@
+
 import { useMemo, useState } from "react";
 import {
     NavLink,
@@ -13,7 +14,6 @@ import {
     CalendarDays,
     GraduationCap,
     ClipboardList,
-    Bell,
     History,
     LogOut,
     Menu,
@@ -26,6 +26,7 @@ import { initialDepartments } from "../../data/departmentsData";
 import { initialMembers } from "../../data/ membersData";
 import { useLocalData } from "../../data/localStore";
 import { initialUsers, ROLE_ID } from "../../data/usersData";
+import NotificationPopover from "../../components/admin/notifications/NotificationPopover";
 
 export type AdminUser = {
     id: number;
@@ -122,6 +123,7 @@ export default function AdminLayout() {
     const [departments] = useLocalData("departments", initialDepartments);
     const [members] = useLocalData("members", initialMembers);
     const [users] = useLocalData("users", initialUsers);
+
     const [userRole, setUserRole] = useState<AdminUser["role"]>(() => {
         const savedRole = localStorage.getItem("campuspulse-demo-role");
 
@@ -136,19 +138,52 @@ export default function AdminLayout() {
 
     const [sidebarOpen, setSidebarOpen] = useState(false);
 
+    // Departments main menu
     const [departmentsExpanded, setDepartmentsExpanded] = useState(() =>
         location.pathname.startsWith("/admin/departments")
     );
 
-    const selectedManager = userRole === "Department Manager"
-        ? users.find((account) => account.isActive && account.roleId === ROLE_ID.departmentManager && members.some((member) => member.id === account.memberId))
-        : undefined;
+    // Each department has its own expanded state
+    const [expandedDepartmentIds, setExpandedDepartmentIds] = useState<number[]>(
+        () => {
+            const match = location.pathname.match(
+                /^\/admin\/departments\/(\d+)\/events$/
+            );
+
+            return match ? [Number(match[1])] : [];
+        }
+    );
+
+    const toggleDepartment = (departmentId: number) => {
+        setExpandedDepartmentIds((previous) =>
+            previous.includes(departmentId)
+                ? previous.filter((id) => id !== departmentId)
+                : [...previous, departmentId]
+        );
+    };
+
+    const selectedManager =
+        userRole === "Department Manager"
+            ? users.find(
+                (account) =>
+                    account.isActive &&
+                    account.roleId === ROLE_ID.departmentManager &&
+                    members.some(
+                        (member) => member.id === account.memberId
+                    )
+            )
+            : undefined;
+
     const user: AdminUser = {
         ...DEMO_USER,
         role: userRole,
         id: selectedManager?.id ?? (userRole === "HR" ? 2 : 1),
-        username: selectedManager?.username ?? (userRole === "HR" ? "hr" : DEMO_USER.username),
-        departmentId: selectedManager?.departmentId ?? (userRole === "Department Manager" ? null : null),
+        username:
+            selectedManager?.username ??
+            (userRole === "HR" ? "hr" : DEMO_USER.username),
+        departmentId:
+            selectedManager?.departmentId ??
+            (userRole === "Department Manager" ? null : null),
         memberId: selectedManager?.memberId ?? null,
     };
 
@@ -168,40 +203,56 @@ export default function AdminLayout() {
         (group) => group.items
     );
 
-    const notificationsPath = "/admin/notifications";
+    // Department currently being viewed
+    const departmentEventsMatch = location.pathname.match(
+        /^\/admin\/departments\/(\d+)\/events$/
+    );
 
-    const isNotificationsPage =
-        location.pathname === notificationsPath;
+    const departmentEventsId = departmentEventsMatch
+        ? Number(departmentEventsMatch[1])
+        : null;
 
-    // Département actuellement consulté
+    const isDepartmentEventsPage = departmentEventsId !== null;
+
     const selectedDepartment = departments.find(
         (department) =>
-            location.pathname === `/admin/departments/${department.id}`
+            location.pathname === `/admin/departments/${department.id}` ||
+            (isDepartmentEventsPage && department.id === departmentEventsId)
     );
 
     const currentPage = allowedItems.find(
         (item) => item.path === location.pathname
     );
 
-    const pageTitle = isNotificationsPage
-        ? "Notifications"
-        : selectedDepartment?.name ??
-        currentPage?.label ??
-        "Administration";
+    const pageTitle = selectedDepartment
+        ? isDepartmentEventsPage
+            ? `${selectedDepartment.name} Events`
+            : selectedDepartment.name
+        : currentPage?.label ?? "Administration";
 
     const isDepartmentDetailsPage =
         /^\/admin\/departments\/\d+$/.test(location.pathname);
 
-    // Autoriser les pages de détails des départements
+    // Club Leader can view every department. Department Manager can view only their own.
+    // HR cannot access Department Events.
+    const canAccessDepartmentEvents =
+        isDepartmentEventsPage &&
+        selectedDepartment !== undefined &&
+        (
+            user.role === "Club Leader" ||
+            (
+                user.role === "Department Manager" &&
+                user.departmentId === departmentEventsId
+            )
+        );
+
     const isPageAllowed =
-        isNotificationsPage ||
-        allowedItems.some(
-            (item) => item.path === location.pathname
+        allowedItems.some((item) => item.path === location.pathname) ||
+        (
+            isDepartmentDetailsPage &&
+            allowedItems.some((item) => item.path === "/admin/departments")
         ) ||
-        (isDepartmentDetailsPage &&
-            allowedItems.some(
-                (item) => item.path === "/admin/departments"
-            ));
+        canAccessDepartmentEvents;
 
     if (!isPageAllowed) {
         return (
@@ -349,27 +400,100 @@ export default function AdminLayout() {
                                                             All Departments
                                                         </NavLink>
 
-                                                        {visibleDepartments.map(
-                                                            (department) => (
-                                                                <NavLink
+                                                        {visibleDepartments.map((department) => {
+                                                            const departmentDetailsPath = `/admin/departments/${department.id}`;
+                                                            const departmentEventsPath = `${departmentDetailsPath}/events`;
+
+                                                            const isDepartmentDetailsActive =
+                                                                location.pathname === departmentDetailsPath;
+
+                                                            const isDepartmentEventsActive =
+                                                                location.pathname === departmentEventsPath;
+
+                                                            const isExpanded =
+                                                                expandedDepartmentIds.includes(department.id);
+
+                                                            return (
+                                                                <div
                                                                     key={department.id}
-                                                                    to={`/admin/departments/${department.id}`}
-                                                                    onClick={() =>
-                                                                        setSidebarOpen(false)
-                                                                    }
-                                                                    className={({ isActive }) =>
-                                                                        `flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition ${
-                                                                            isActive
-                                                                                ? "bg-indigo-50 text-indigo-700"
-                                                                                : "text-slate-500 hover:bg-slate-50 hover:text-indigo-600"
-                                                                        }`
-                                                                    }
+                                                                    className="space-y-1"
                                                                 >
-                                                                    <Building2 size={14} />
-                                                                    {department.name}
-                                                                </NavLink>
-                                                            )
-                                                        )}
+                                                                    {/* Department name + independent arrow */}
+                                                                    <div
+                                                                        className={`flex items-center justify-between rounded-lg transition ${
+                                                                            isDepartmentDetailsActive || isDepartmentEventsActive
+                                                                                ? "bg-indigo-50"
+                                                                                : "hover:bg-slate-50"
+                                                                        }`}
+                                                                    >
+                                                                        <NavLink
+                                                                            to={departmentDetailsPath}
+                                                                            onClick={() =>
+                                                                                setSidebarOpen(false)
+                                                                            }
+                                                                            className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                                                                                isDepartmentDetailsActive
+                                                                                    ? "text-indigo-700"
+                                                                                    : "text-slate-600 hover:text-indigo-600"
+                                                                            }`}
+                                                                        >
+                                                                            <Building2 size={14} />
+
+                                                                            <span className="truncate">
+                                                                                {department.name}
+                                                                            </span>
+                                                                        </NavLink>
+
+                                                                        {user.role !== "HR" && (
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() =>
+                                                                                    toggleDepartment(department.id)
+                                                                                }
+                                                                                aria-label={
+                                                                                    isExpanded
+                                                                                        ? `Hide ${department.name} submenu`
+                                                                                        : `Show ${department.name} submenu`
+                                                                                }
+                                                                                aria-expanded={isExpanded}
+                                                                                className="mr-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-400 transition hover:bg-indigo-100 hover:text-indigo-600"
+                                                                            >
+                                                                                <ChevronDown
+                                                                                    size={15}
+                                                                                    className={`transition-transform duration-200 ${
+                                                                                        isExpanded
+                                                                                            ? "rotate-180"
+                                                                                            : ""
+                                                                                    }`}
+                                                                                />
+                                                                            </button>
+                                                                        )}
+                                                                    </div>
+
+                                                                    {/* Department Events submenu */}
+                                                                    {user.role !== "HR" && isExpanded && (
+                                                                        <div className="ml-5 border-l-2 border-indigo-100 pl-3">
+                                                                            <NavLink
+                                                                                to={departmentEventsPath}
+                                                                                onClick={() =>
+                                                                                    setSidebarOpen(false)
+                                                                                }
+                                                                                className={() =>
+                                                                                    `flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition ${
+                                                                                        isDepartmentEventsActive
+                                                                                            ? "bg-indigo-50 text-indigo-700"
+                                                                                            : "text-slate-500 hover:bg-slate-50 hover:text-indigo-600"
+                                                                                    }`
+                                                                                }
+                                                                            >
+                                                                                <CalendarDays size={13} />
+                                                                                <span>Department Events</span>
+                                                                            </NavLink>
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            );
+                                                        })}
                                                     </div>
                                                 )}
                                             </div>
@@ -423,7 +547,6 @@ export default function AdminLayout() {
 
                 {/* Bas de la sidebar */}
                 <div className="mt-auto border-t border-slate-100 p-5">
-
                     <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-3">
                         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 font-bold text-indigo-700">
                             {user.username.charAt(0).toUpperCase()}
@@ -479,21 +602,7 @@ export default function AdminLayout() {
                     {/* Notifications and role selector */}
                     <div className="flex items-center gap-3">
 
-                        <NavLink
-                            to={notificationsPath}
-                            onClick={() => setSidebarOpen(false)}
-                            title="Notifications"
-                            aria-label="Notifications"
-                            className={({ isActive }) =>
-                                `relative flex h-10 w-10 items-center justify-center rounded-xl border transition ${
-                                    isActive
-                                        ? "border-indigo-200 bg-indigo-50 text-indigo-600"
-                                        : "border-slate-200 bg-white text-slate-500 hover:bg-indigo-50 hover:text-indigo-600"
-                                }`
-                            }
-                        >
-                            <Bell size={20} />
-                        </NavLink>
+                        <NotificationPopover />
 
                         <span className="hidden text-xs font-medium text-slate-500 sm:block">
                             Test role:

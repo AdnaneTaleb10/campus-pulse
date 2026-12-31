@@ -11,6 +11,7 @@ import ApplicationFilters, {
 } from "../../components/admin/applications/ApplicationFilters";
 import ApplicationsTable from "../../components/admin/applications/ApplicationsTable";
 import ApplicationDetailsModal from "../../components/admin/applications/ApplicationDetailsModal";
+import ActionDialog from "../../components/admin/shared/ActionDialog";
 
 import {
     initialApplications,
@@ -36,6 +37,12 @@ export default function Applications() {
 
     const [selectedApplication, setSelectedApplication] =
         useState<MembershipApplication | null>(null);
+    const [feedback, setFeedback] = useState<{
+        title: string;
+        message: string;
+        confirmLabel?: string;
+        onConfirm?: () => void;
+    } | null>(null);
 
     // Only HR can review membership applications.
     const isHR = user.role === "HR";
@@ -78,7 +85,10 @@ export default function Applications() {
                 );
 
             if (alreadyMember) {
-                window.alert("This applicant already exists as a member.");
+                setFeedback({
+                    title: "Applicant already registered",
+                    message: "This applicant already exists as a member.",
+                });
                 return;
             }
 
@@ -130,17 +140,13 @@ export default function Applications() {
     function handleReject() {
         if (!selectedApplication) return;
 
-        const confirmed = window.confirm(
-            `Are you sure you want to reject the application from ${selectedApplication.fullName}?`
-        );
-
-        if (!confirmed) return;
-
-        updateApplication(
-            selectedApplication.id,
-            "rejected",
-            null
-        );
+        const application = selectedApplication;
+        setFeedback({
+            title: "Reject application?",
+            message: `Are you sure you want to reject the application from ${application.fullName}?`,
+            confirmLabel: "Reject application",
+            onConfirm: () => updateApplication(application.id, "rejected", null),
+        });
     }
 
     // Access restriction for all roles except HR.
@@ -206,6 +212,14 @@ export default function Applications() {
                     onClose={() => setSelectedApplication(null)}
                     onAccept={handleAccept}
                     onReject={handleReject}
+                />
+            )}
+
+            {feedback && (
+                <ActionDialog
+                    {...feedback}
+                    variant={feedback.onConfirm ? "danger" : "info"}
+                    onClose={() => setFeedback(null)}
                 />
             )}
         </div>

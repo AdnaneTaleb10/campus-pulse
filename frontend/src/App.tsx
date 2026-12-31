@@ -1,3 +1,4 @@
+
 import {
   BrowserRouter,
   Routes,
@@ -15,11 +16,11 @@ import AdminLogin from "./pages/client/Login";
 
 import Departments from "./pages/admin/Departments";
 import DepartmentDetails from "./pages/admin/DepartmentDetails";
+import DepartmentEvents from "./pages/admin/DepartmentEvents";
 import Members from "./pages/admin/Members";
 import AdminEvents from "./pages/admin/A_Events";
 import Applications from "./pages/admin/Applications";
 import ActivityLogs from "./pages/admin/ActivityLogs";
-import Notifications from "./pages/admin/Notifications";
 import Dashboard from "./pages/admin/Dashboard";
 
 import AdminLayout from "./layouts/admin/AdminLayout";
@@ -31,7 +32,10 @@ function App() {
 
           {/* Public website */}
           <Route element={<ClientLayout />}>
-            <Route path="/" element={<Home />} />
+            <Route
+                path="/"
+                element={<Home />}
+            />
 
             <Route
                 path="/events"
@@ -56,7 +60,10 @@ function App() {
           />
 
           {/* Admin */}
-          <Route path="/admin" element={<AdminLayout />}>
+          <Route
+              path="/admin"
+              element={<AdminLayout />}
+          >
 
             <Route
                 path="dashboard"
@@ -72,6 +79,11 @@ function App() {
             <Route
                 path="departments/:id"
                 element={<DepartmentDetails />}
+            />
+
+            <Route
+                path="departments/:id/events"
+                element={<DepartmentEvents />}
             />
 
             {/* Members */}
@@ -96,12 +108,6 @@ function App() {
             <Route
                 path="activity-logs"
                 element={<ActivityLogs />}
-            />
-
-            {/* Notifications */}
-            <Route
-                path="notifications"
-                element={<Notifications />}
             />
           </Route>
 

@@ -1,5 +1,6 @@
 
 import { Search, Filter } from "lucide-react";
+import FilterDropdown from "../../shared/FilterDropdown";
 import type { Department } from "../../../data/departmentsData";
 
 type MemberFiltersProps = {
@@ -43,28 +44,29 @@ export default function MemberFilters({
                     />
                 </div>
 
-                <select
+                <FilterDropdown
                     value={departmentFilter}
-                    onChange={(e) => setDepartmentFilter(e.target.value)}
-                    className="w-full px-4 py-2.5 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
-                >
-                    <option value="all">All Departments</option>
-                    {departments.map((department) => (
-                        <option key={department.id} value={department.id}>
-                            {department.name}
-                        </option>
-                    ))}
-                </select>
+                    onChange={setDepartmentFilter}
+                    label="Department"
+                    options={[
+                        { label: "All Departments", value: "all" },
+                        ...departments.map((department) => ({
+                            label: department.name,
+                            value: String(department.id),
+                        })),
+                    ]}
+                />
 
-                <select
+                <FilterDropdown
                     value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    className="w-full px-4 py-2.5 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
-                >
-                    <option value="all">All Statuses</option>
-                    <option value="Active">Active</option>
-                    <option value="Inactive">Inactive</option>
-                </select>
+                    onChange={setStatusFilter}
+                    label="Status"
+                    options={[
+                        { label: "All Statuses", value: "all" },
+                        { label: "Active", value: "Active" },
+                        { label: "Inactive", value: "Inactive" },
+                    ]}
+                />
             </div>
         </div>
     );

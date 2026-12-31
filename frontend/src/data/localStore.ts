@@ -4,13 +4,13 @@ import { useEffect, useState } from "react";
 import { initialMembers, type Member } from "./ membersData";
 import { initialUsers, ROLE_ID } from "./usersData";
 
-const PREFIX = "campuspulse.demo.";
+// Bump this namespace when the demo seed data changes. Browser data from an
+// older seed revision must not shadow the current data in src/data.
+const PREFIX = "campuspulse.demo.v2.";
 
 export function readLocal<T>(key: string, fallback: T): T {
     try {
-        let value = localStorage.getItem(PREFIX + key);
-        if (!value && key === "departments") value = localStorage.getItem("campuspulse-demo-departments");
-        if (!value && key === "notifications") value = localStorage.getItem("campuspulse-admin-notifications");
+        const value = localStorage.getItem(PREFIX + key);
         if (!value) return fallback;
         const parsed = JSON.parse(value) as T;
         if (key === "members" && Array.isArray(parsed)) {

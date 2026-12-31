@@ -5,7 +5,7 @@ import Navbar from "../../components/Navbar";
 
 function ClientLayout() {
   return (
-    <div className="flex min-h-screen flex-col bg-gray-50 font-mono">
+    <div className="flex min-h-screen flex-col bg-gray-50 font-sans text-slate-900 antialiased">
       <Navbar />
       <main className="flex-1">
         <Outlet />

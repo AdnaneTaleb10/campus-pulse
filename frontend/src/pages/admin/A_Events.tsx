@@ -6,6 +6,7 @@ import { useOutletContext, useSearchParams } from "react-router-dom";
 import EventStats from "../../components/admin/a_events/EventStats";
 import EventModal from "../../components/admin/a_events/EventModal";
 import EventsTable from "../../components/admin/a_events/EventsTable.tsx";
+import ActionDialog from "../../components/admin/shared/ActionDialog";
 
 import {
     addEvent,
@@ -39,6 +40,7 @@ export default function Events() {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingEvent, setEditingEvent] =
         useState<ClubEvent | null>(null);
+    const [eventToDelete, setEventToDelete] = useState<ClubEvent | null>(null);
 
     const canManageAll =
         user.role === "Club Leader" || user.role === "HR";
@@ -137,15 +139,7 @@ export default function Events() {
 
     function handleDelete(event: ClubEvent) {
         if (!canManageEvent(event)) return;
-
-        const confirmed = window.confirm(
-            `Are you sure you want to delete "${event.title}"?`
-        );
-
-        if (confirmed) {
-            deleteEvent(event.id);
-            appendActivity({ actorName: user.username, actorRole: user.role, action: "Deleted", target: `Event #${event.id}`, description: `Deleted event ${event.title}.`, departmentId: event.departmentId, departmentName: departments.find((item) => item.id === event.departmentId)?.name ?? null });
-        }
+        setEventToDelete(event);
     }
 
     function handleEdit(event: ClubEvent) {
@@ -248,6 +242,22 @@ export default function Events() {
                         setEditingEvent(null);
                     }}
                     onSave={handleSave}
+                />
+            )}
+
+            {eventToDelete && (
+                <ActionDialog
+                    title="Delete event?"
+                    message={`Are you sure you want to delete “${eventToDelete.title}”? This action cannot be undone.`}
+                    confirmLabel="Delete event"
+                    variant="danger"
+                    onClose={() => setEventToDelete(null)}
+                    onConfirm={() => {
+                        const event = eventToDelete;
+                        deleteEvent(event.id);
+                        appendActivity({ actorName: user.username, actorRole: user.role, action: "Deleted", target: `Event #${event.id}`, description: `Deleted event ${event.title}.`, departmentId: event.departmentId, departmentName: departments.find((item) => item.id === event.departmentId)?.name ?? null });
+                        setEventToDelete(null);
+                    }}
                 />
             )}
         </div>
