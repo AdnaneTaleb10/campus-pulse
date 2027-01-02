@@ -47,7 +47,7 @@ export default function Events() {
 
   return (
     <>
-      <title>Events | CampusPulse</title>
+      <title>Events | CodeCraft</title>
       <PageHero image={lecture} title="Events">
         <p className="mt-4 max-w-2xl text-lg leading-8 text-indigo-100">
           Workshops, talks, competitions and projects from every department.

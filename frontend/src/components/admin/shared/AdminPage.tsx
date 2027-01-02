@@ -27,7 +27,7 @@ export default function AdminPage({
 }: Props) {
   return (
     <>
-      <title>{`${title} | CampusPulse`}</title>
+      <title>{`${title} | CodeCraft`}</title>
 
       <section className="relative isolate bg-dark text-white">
         <div className="absolute inset-0 -z-10">

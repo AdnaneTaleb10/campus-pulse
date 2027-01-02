@@ -24,7 +24,7 @@ export default function Apply() {
   const [submitted, setSubmitted] = useState(false);
   return (
     <>
-      <title>Join the club | CampusPulse</title>
+      <title>Join the club | CodeCraft</title>
       <PageHero image={pair} title="Join the club">
         <p className="mt-4 max-w-2xl text-lg leading-8 text-indigo-100">
           Open to students of every year and field who want to learn science and

@@ -17,7 +17,7 @@ function HeroSection() {
         </h1>
 
         <p className="mt-6 max-w-xl text-lg leading-8 text-indigo-100">
-          CampusPulse is the university's scientific club. We explore
+          CodeCraft is the university's scientific club. We explore
           programming, engineering and research together, through workshops,
           projects and events run by students.
         </p>

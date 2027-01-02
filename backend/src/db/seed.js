@@ -15,7 +15,7 @@ const { randomBytes } = require("crypto");
 const db = require("./database");
 const { passwordProblem, hashPassword } = require("../utils/passwords");
 
-const DOMAIN = "campuspulse.example"; // reserved: no mail can ever be delivered
+const DOMAIN = "codecraft.example"; // reserved: no mail can ever be delivered
 const DAY = 24 * 60 * 60 * 1000;
 const now = Date.now();
 

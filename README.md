@@ -1,6 +1,6 @@
-# CampusPulse
+# CodeCraft
 
-CampusPulse is a web application for managing a university scientific club. It provides a public website where visitors can discover club events and apply for membership, alongside an administrative system for managing the club's activities and members.
+CodeCraft is a web application for managing a university scientific club. It provides a public website where visitors can discover club events and apply for membership, alongside an administrative system for managing the club's activities and members.
 
 ## Tech Stack
 
@@ -190,13 +190,13 @@ This first backs up the database (see [Backups](#backups)), then adds sample dep
 
 | Sample account                         | Role                                     |
 | -------------------------------------- | ---------------------------------------- |
-| `leader@campuspulse.example`           | Club Leader                              |
-| `hr@campuspulse.example`               | HR                                       |
-| `manager.ai@campuspulse.example`       | Manager, Artificial Intelligence         |
-| `manager.software@campuspulse.example` | Manager, Software Engineering            |
-| `manager.security@campuspulse.example` | Manager, Cybersecurity                   |
-| `manager.robotics@campuspulse.example` | Manager, Robotics & Embedded Systems     |
-| `manager.design@campuspulse.example`   | Manager, Design & Media                  |
+| `leader@codecraft.example`             | Club Leader                              |
+| `hr@codecraft.example`                 | HR                                       |
+| `manager.ai@codecraft.example`         | Manager, Artificial Intelligence         |
+| `manager.software@codecraft.example`   | Manager, Software Engineering            |
+| `manager.security@codecraft.example`   | Manager, Cybersecurity                   |
+| `manager.robotics@codecraft.example`   | Manager, Robotics & Embedded Systems     |
+| `manager.design@codecraft.example`     | Manager, Design & Media                  |
 
 They share the password in `SEED_PASSWORD` in `.env`. Without it, the script creates a random one and prints it once.
 

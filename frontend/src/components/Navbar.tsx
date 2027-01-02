@@ -31,10 +31,10 @@ function Navbar() {
         <div className="flex h-16 items-center justify-between">
           <Link to="/" className="flex items-center gap-2">
             <div className="flex h-9 w-10 items-center justify-center rounded-lg bg-dark">
-              <img src={logo} alt="CampusPulse logo" />
+              <img src={logo} alt="CodeCraft logo" />
             </div>
             <span className="font-display text-xl font-bold text-dark">
-              CampusPulse
+              CodeCraft
             </span>
           </Link>
 

@@ -10,7 +10,7 @@ import HomeCTASection from "../../components/client/home/HomeCTASection";
 function Home() {
   return (
     <>
-      <title>CampusPulse, the university scientific club</title>
+      <title>CodeCraft, the university scientific club</title>
       <HeroSection />
       <StatisticsSection />
       <AboutSection />

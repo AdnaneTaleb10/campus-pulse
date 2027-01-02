@@ -231,7 +231,7 @@ export default function AdminLayout() {
             className="flex items-center gap-2"
           >
             <img src={logo} alt="" className="h-9 w-10 object-contain" />
-            <span className="font-display text-xl font-bold">CampusPulse</span>
+            <span className="font-display text-xl font-bold">CodeCraft</span>
           </Link>
 
           <button

@@ -22,7 +22,7 @@ function Footer() {
             <Link to="/" className="inline-flex items-center gap-2 text-white">
               <img src={logo} alt="" className="h-9 w-10 object-contain" />
               <span className="font-display text-xl font-bold">
-                CampusPulse
+                CodeCraft
               </span>
             </Link>
             <p className="mt-4 max-w-sm leading-7">
@@ -74,7 +74,7 @@ function Footer() {
         </div>
 
         <p className="mt-10 border-t border-white/15 pt-6 text-sm">
-          © {new Date().getFullYear()} CampusPulse
+          © {new Date().getFullYear()} CodeCraft
         </p>
       </div>
     </footer>

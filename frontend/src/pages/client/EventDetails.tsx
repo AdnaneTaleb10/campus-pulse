@@ -29,7 +29,7 @@ export default function EventDetails() {
   if (!event)
     return (
       <section className="px-4 py-24 text-center">
-        <title>Event not found | CampusPulse</title>
+        <title>Event not found | CodeCraft</title>
         <h1 className="font-display mb-3 text-3xl font-bold text-dark">
           Event not found.
         </h1>
@@ -55,7 +55,7 @@ export default function EventDetails() {
 
   return (
     <>
-      <title>{`${event.title} | CampusPulse`}</title>
+      <title>{`${event.title} | CodeCraft`}</title>
       <EventDetailsHero event={event} />
 
       <section className="bg-indigo-50/60 py-12 sm:py-16">

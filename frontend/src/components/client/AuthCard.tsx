@@ -15,7 +15,7 @@ type Props = {
 export default function AuthCard({ title, intro, footer, children }: Props) {
   return (
     <div className="grid min-h-dvh font-sans lg:grid-cols-2">
-      <title>{`${title} | CampusPulse`}</title>
+      <title>{`${title} | CodeCraft`}</title>
 
       <div className="relative hidden bg-dark lg:block">
         <CoverImage src={circuit} eager />
@@ -29,7 +29,7 @@ export default function AuthCard({ title, intro, footer, children }: Props) {
               <img src={logo} alt="" />
             </span>
             <span className="font-display text-xl font-bold text-dark">
-              CampusPulse
+              CodeCraft
             </span>
           </Link>
 
