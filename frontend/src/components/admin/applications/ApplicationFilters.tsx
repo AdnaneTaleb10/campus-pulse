@@ -1,5 +1,5 @@
 import { Search } from "lucide-react";
-import type { ApplicationStatus } from "../../../data/applicationsData";
+import type { ApplicationStatus } from "../../../types/api";
 
 export type ApplicationFilter = "all" | ApplicationStatus;
 

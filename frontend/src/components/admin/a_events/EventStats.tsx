@@ -1,5 +1,5 @@
 import { CalendarDays, CircleCheck, CircleDashed } from "lucide-react";
-import type { ClubEvent } from "../../../data/eventsData";
+import type { ClubEvent } from "../../../types/api";
 
 export default function EventStats({ events }: { events: ClubEvent[] }) {
   const stats = [

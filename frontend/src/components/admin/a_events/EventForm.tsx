@@ -1,19 +1,19 @@
 import { useState } from "react";
-import { initialDepartments } from "../../../data/departmentsData";
-import { useLocalData } from "../../../data/localStore";
+import { errorMessage } from "../../../api/client";
 import type {
   ClubEvent,
+  Department,
   EventCategory,
+  EventInput,
   EventStatus,
-} from "../../../data/eventsData";
-
-export type EventFormData = Omit<ClubEvent, "id" | "createdAt" | "createdBy">;
+} from "../../../types/api";
 
 type Props = {
   initialEvent?: ClubEvent | null;
+  departments: Department[];
   departmentId: number | null;
   canChooseDepartment: boolean;
-  onSubmit: (data: EventFormData) => void;
+  onSubmit: (data: EventInput) => Promise<void>;
   onCancel: () => void;
 };
 
@@ -36,12 +36,16 @@ const statuses: EventStatus[] = [
 
 export default function EventForm({
   initialEvent,
+  departments,
   departmentId,
   canChooseDepartment,
   onSubmit,
   onCancel,
 }: Props) {
-  const [departments] = useLocalData("departments", initialDepartments);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  // Events may be club-wide; editing one shouldn't force a department on it.
+  const isClubWide = initialEvent?.department_id === null;
   const [title, setTitle] = useState(initialEvent?.title ?? "");
   const [description, setDescription] = useState(
     initialEvent?.description ?? "",
@@ -49,7 +53,12 @@ export default function EventForm({
   const [category, setCategory] = useState<EventCategory>(
     initialEvent?.category ?? "Frontend",
   );
-  const [eventDate, setEventDate] = useState(initialEvent?.eventDate ?? "");
+  // The input needs a time, which date-only events don't have.
+  const [eventDate, setEventDate] = useState(() => {
+    const date = initialEvent?.event_date ?? "";
+
+    return date.length === 10 ? `${date}T00:00` : date.slice(0, 16);
+  });
   const [location, setLocation] = useState(initialEvent?.location ?? "");
   const [capacity, setCapacity] = useState(
     initialEvent?.capacity?.toString() ?? "",
@@ -58,37 +67,42 @@ export default function EventForm({
     initialEvent?.status ?? "upcoming",
   );
   const [selectedDepartment, setSelectedDepartment] = useState<number | "">(
-    initialEvent?.departmentId ?? departmentId ?? "",
+    initialEvent?.department_id ?? departmentId ?? "",
   );
 
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
     const finalDepartmentId = canChooseDepartment
-      ? Number(selectedDepartment)
+      ? Number(selectedDepartment) || null
       : departmentId;
 
-    if (!finalDepartmentId) {
+    if (!finalDepartmentId && !isClubWide) {
       return;
     }
 
-    if (
-      capacity &&
-      (!Number.isInteger(Number(capacity)) || Number(capacity) < 1)
-    ) {
+    if (!Number.isInteger(Number(capacity)) || Number(capacity) < 1) {
       return;
     }
 
-    onSubmit({
-      title: title.trim(),
-      description: description.trim(),
-      category,
-      eventDate,
-      location: location.trim(),
-      capacity: capacity ? Number(capacity) : null,
-      status,
-      departmentId: finalDepartmentId,
-    });
+    setSaving(true);
+    setError("");
+
+    try {
+      await onSubmit({
+        title: title.trim(),
+        description: description.trim(),
+        category,
+        event_date: eventDate,
+        location: location.trim(),
+        capacity: Number(capacity),
+        status,
+        department_id: finalDepartmentId,
+      });
+    } catch (err) {
+      setError(errorMessage(err));
+      setSaving(false);
+    }
   }
 
   const inputClass =
@@ -177,24 +191,25 @@ export default function EventForm({
         </div>
 
         <div>
-          <label className={labelClass}>Capacity</label>
+          <label className={labelClass}>Capacity *</label>
           <input
+            required
             type="number"
             min="1"
             step="1"
             value={capacity}
             onChange={(e) => setCapacity(e.target.value)}
-            placeholder="Optional"
+            placeholder="Number of places"
             className={inputClass}
           />
         </div>
       </div>
 
       <div>
-        <label className={labelClass}>Department *</label>
+        <label className={labelClass}>Department{isClubWide ? "" : " *"}</label>
 
         <select
-          required
+          required={!isClubWide}
           disabled={!canChooseDepartment}
           value={selectedDepartment}
           onChange={(e) =>
@@ -202,7 +217,9 @@ export default function EventForm({
           }
           className={`${inputClass} disabled:cursor-not-allowed disabled:bg-gray-100`}
         >
-          <option value="">Select a department</option>
+          <option value="">
+            {isClubWide ? "Club-wide" : "Select a department"}
+          </option>
 
           {departments
             .filter((department) =>
@@ -216,6 +233,8 @@ export default function EventForm({
         </select>
       </div>
 
+      {error && <p className="text-sm text-red-600">{error}</p>}
+
       <div className="flex justify-end gap-3 border-t border-gray-100 pt-5">
         <button
           type="button"
@@ -227,6 +246,7 @@ export default function EventForm({
 
         <button
           type="submit"
+          disabled={saving}
           className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700"
         >
           {initialEvent ? "Save changes" : "Create event"}

@@ -8,6 +8,8 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
+import { DATA_CHANGED } from "../../../api/client";
+
 import type {
   Notification,
   NotificationType,
@@ -96,6 +98,9 @@ export default function NotificationPopover() {
 
   useEffect(() => {
     loadNotifications();
+
+    window.addEventListener(DATA_CHANGED, loadNotifications);
+    return () => window.removeEventListener(DATA_CHANGED, loadNotifications);
   }, [loadNotifications]);
 
   const recentNotifications = notifications.slice(0, 4);

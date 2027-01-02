@@ -1,6 +1,6 @@
 import { Search, Filter } from "lucide-react";
 import FilterDropdown from "../../shared/FilterDropdown";
-import type { Department } from "../../../data/departmentsData";
+import type { Department } from "../../../types/api";
 
 type MemberFiltersProps = {
   search: string;

@@ -7,26 +7,26 @@ import EventModal from "../../components/admin/a_events/EventModal";
 import EventsTable from "../../components/admin/a_events/EventsTable.tsx";
 import ActionDialog from "../../components/admin/shared/ActionDialog";
 
-import {
-  addEvent,
-  deleteEvent,
-  updateEvent,
-  useEvents,
-  type ClubEvent,
-  type EventStatus,
-} from "../../data/eventsData";
-
-import type { EventFormData } from "../../components/admin/a_events/EventForm";
 import type { AdminUser } from "../../context/auth";
-import { initialDepartments } from "../../data/departmentsData";
-import { appendActivity, useLocalData } from "../../data/localStore";
+import { api, errorMessage, useApi } from "../../api/client";
+import type {
+  ClubEvent,
+  Department,
+  EventInput,
+  EventStatus,
+} from "../../types/api";
+import LoadState from "../../components/shared/LoadState";
+import Toast from "../../components/shared/Toast";
 
 type Filter = "all" | EventStatus;
 
 export default function Events() {
   const user = useOutletContext<AdminUser>();
-  const allEvents = useEvents();
-  const [departments] = useLocalData("departments", initialDepartments);
+  // HR has no access to events; the layout redirects them away.
+  const eventsRequest = useApi<ClubEvent[]>("/admin/events");
+  const departmentsRequest = useApi<Department[]>("/admin/departments");
+  const allEvents = eventsRequest.data ?? [];
+  const departments = departmentsRequest.data ?? [];
 
   const [searchParams] = useSearchParams();
 
@@ -39,6 +39,8 @@ export default function Events() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<ClubEvent | null>(null);
   const [eventToDelete, setEventToDelete] = useState<ClubEvent | null>(null);
+  const [success, setSuccess] = useState("");
+  const [failure, setFailure] = useState("");
 
   const isClubLeader = user.role === "Club Leader";
   const isDepartmentManager = user.role === "Department Manager";
@@ -53,7 +55,7 @@ export default function Events() {
     if (isDepartmentManager) {
       if (
         user.departmentId === null ||
-        event.departmentId !== user.departmentId
+        event.department_id !== user.departmentId
       ) {
         return false;
       }
@@ -62,7 +64,7 @@ export default function Events() {
     // Appliquer ensuite le département demandé depuis la fiche
     if (
       requestedDepartmentId !== null &&
-      event.departmentId !== requestedDepartmentId
+      event.department_id !== requestedDepartmentId
     ) {
       return false;
     }
@@ -100,55 +102,40 @@ export default function Events() {
     return (
       isDepartmentManager &&
       user.departmentId !== null &&
-      event.departmentId === user.departmentId
+      event.department_id === user.departmentId
     );
   }
 
-  function handleSave(data: EventFormData) {
+  async function handleSave(data: EventInput) {
     // Always enforce the department scope for Department Managers.
     const safeData = isDepartmentManager
-      ? { ...data, departmentId: user.departmentId! }
+      ? { ...data, department_id: user.departmentId }
       : data;
 
-    if (editingEvent) {
-      if (!canManageEvent(editingEvent)) return;
+    if (editingEvent && !canManageEvent(editingEvent)) return;
+    if (!editingEvent && isDepartmentManager && !hasDepartment) return;
 
-      updateEvent(editingEvent.id, safeData);
-      appendActivity({
-        actorName: user.username,
-        actorRole: user.role,
-        action: "Updated",
-        target: `Event #${editingEvent.id}`,
-        description: `Updated event ${safeData.title}.`,
-        departmentId: safeData.departmentId,
-        departmentName:
-          departments.find((item) => item.id === safeData.departmentId)?.name ??
-          null,
-      });
-    } else {
-      if (isDepartmentManager && !hasDepartment) return;
-      
-      addEvent(
-        {
-          ...safeData,
-        },
-        user.id,
-      );
-      appendActivity({
-        actorName: user.username,
-        actorRole: user.role,
-        action: "Created",
-        target: `Event ${safeData.title}`,
-        description: `Created event ${safeData.title}.`,
-        departmentId: safeData.departmentId,
-        departmentName:
-          departments.find((item) => item.id === safeData.departmentId)?.name ??
-          null,
-      });
-    }
+    await api(
+      editingEvent ? `/admin/events/${editingEvent.id}` : "/admin/events",
+      { method: editingEvent ? "PUT" : "POST", body: safeData },
+    );
 
+    setSuccess(
+      editingEvent
+        ? "Event updated successfully."
+        : "Event created successfully.",
+    );
     setIsModalOpen(false);
     setEditingEvent(null);
+  }
+
+  async function deleteEvent(event: ClubEvent) {
+    try {
+      await api(`/admin/events/${event.id}`, { method: "DELETE" });
+      setSuccess("Event deleted successfully.");
+    } catch (err) {
+      setFailure(errorMessage(err));
+    }
   }
 
   function handleDelete(event: ClubEvent) {
@@ -172,6 +159,18 @@ export default function Events() {
           events until a department is assigned.
         </p>
       </div>
+    );
+  }
+
+  if (!eventsRequest.data || !departmentsRequest.data) {
+    return (
+      <LoadState
+        error={eventsRequest.error || departmentsRequest.error}
+        onRetry={() => {
+          eventsRequest.reload();
+          departmentsRequest.reload();
+        }}
+      />
     );
   }
 
@@ -241,7 +240,6 @@ export default function Events() {
 
       <EventsTable
         events={visibleEvents}
-        departments={departments}
         onEdit={handleEdit}
         onDelete={handleDelete}
       />
@@ -249,6 +247,7 @@ export default function Events() {
       {isModalOpen && (
         <EventModal
           event={editingEvent}
+          departments={departments}
           departmentId={user.departmentId}
           canChooseDepartment={canChooseDepartment}
           onClose={() => {
@@ -266,22 +265,17 @@ export default function Events() {
           confirmLabel="Delete event"
           variant="danger"
           onClose={() => setEventToDelete(null)}
-          onConfirm={() => {
-            const event = eventToDelete;
-            deleteEvent(event.id);
-            appendActivity({
-              actorName: user.username,
-              actorRole: user.role,
-              action: "Deleted",
-              target: `Event #${event.id}`,
-              description: `Deleted event ${event.title}.`,
-              departmentId: event.departmentId,
-              departmentName:
-                departments.find((item) => item.id === event.departmentId)
-                  ?.name ?? null,
-            });
-            setEventToDelete(null);
-          }}
+          onConfirm={() => deleteEvent(eventToDelete)}
+        />
+      )}
+
+      <Toast message={success} onClose={() => setSuccess("")} />
+
+      {failure && (
+        <ActionDialog
+          title="Action failed"
+          message={failure}
+          onClose={() => setFailure("")}
         />
       )}
     </div>

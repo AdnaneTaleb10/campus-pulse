@@ -17,7 +17,7 @@ function EventDetailsInfo({
     day: "numeric",
     month: "long",
     year: "numeric",
-  }).format(new Date(`${eventDate}T00:00:00`));
+  }).format(new Date(`${eventDate.split("T")[0]}T00:00:00`));
 
   const details = [
     {

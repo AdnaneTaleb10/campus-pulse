@@ -1,5 +1,5 @@
 import { Activity, UserRound } from "lucide-react";
-import type { ActivityLog } from "../../../data/activityLogsData";
+import type { ActivityLog } from "../../../types/api";
 
 type Props = {
   logs: ActivityLog[];

@@ -1,5 +1,5 @@
 import { ClipboardList, Clock, CheckCircle, XCircle } from "lucide-react";
-import type { MembershipApplication } from "../../../data/applicationsData";
+import type { MembershipApplication } from "../../../types/api";
 
 type Props = {
   applications: MembershipApplication[];

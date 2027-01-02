@@ -1,6 +1,6 @@
 import { Activity, PlusCircle, Pencil, Trash2 } from "lucide-react";
 
-import type { ActivityLog } from "../../../data/activityLogsData";
+import type { ActivityLog } from "../../../types/api";
 
 type Props = {
   logs: ActivityLog[];

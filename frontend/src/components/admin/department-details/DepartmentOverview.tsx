@@ -1,11 +1,10 @@
 import { UserRound, Users, CalendarDays, Pencil } from "lucide-react";
 
-import type { Member } from "../../../data/membersData";
-
 type Props = {
-  departmentManager: Member | undefined;
-  departmentMembers: Member[];
-  departmentEventsCount: number;
+  managerName: string | null;
+  departmentMembers: unknown[];
+  /** null when the viewer has no access to events. */
+  departmentEventsCount: number | null;
   upcomingEventsCount: number;
   activeMembersCount: number;
   canChangeManager: boolean;
@@ -13,7 +12,7 @@ type Props = {
 };
 
 export default function DepartmentOverview({
-  departmentManager,
+  managerName,
   departmentMembers,
   departmentEventsCount,
   upcomingEventsCount,
@@ -35,7 +34,7 @@ export default function DepartmentOverview({
           </p>
 
           <p className="mt-1 font-semibold text-slate-800">
-            {departmentManager?.fullName ?? "Not assigned"}
+            {managerName ?? "Not assigned"}
           </p>
 
           {canChangeManager && (
@@ -71,39 +70,43 @@ export default function DepartmentOverview({
         </div>
       </div>
 
-      {/* Department Events */}
-      <div className="flex items-start gap-3">
-        <div className="rounded-xl bg-amber-50 p-3 text-amber-600">
-          <CalendarDays size={20} />
-        </div>
+      {departmentEventsCount !== null && (
+        <>
+          {/* Department Events */}
+          <div className="flex items-start gap-3">
+            <div className="rounded-xl bg-amber-50 p-3 text-amber-600">
+              <CalendarDays size={20} />
+            </div>
 
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
-            Department Events
-          </p>
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                Department Events
+              </p>
 
-          <p className="mt-1 font-semibold text-slate-800">
-            {departmentEventsCount} events
-          </p>
-        </div>
-      </div>
+              <p className="mt-1 font-semibold text-slate-800">
+                {departmentEventsCount} events
+              </p>
+            </div>
+          </div>
 
-      {/* Upcoming Events */}
-      <div className="flex items-start gap-3">
-        <div className="rounded-xl bg-emerald-50 p-3 text-emerald-600">
-          <CalendarDays size={20} />
-        </div>
+          {/* Upcoming Events */}
+          <div className="flex items-start gap-3">
+            <div className="rounded-xl bg-emerald-50 p-3 text-emerald-600">
+              <CalendarDays size={20} />
+            </div>
 
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
-            Upcoming Events
-          </p>
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                Upcoming Events
+              </p>
 
-          <p className="mt-1 font-semibold text-slate-800">
-            {upcomingEventsCount} upcoming
-          </p>
-        </div>
-      </div>
+              <p className="mt-1 font-semibold text-slate-800">
+                {upcomingEventsCount} upcoming
+              </p>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

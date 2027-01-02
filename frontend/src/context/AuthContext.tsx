@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { AuthContext, type AdminUser } from "./auth";
+import { UNAUTHORIZED } from "../api/client";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AdminUser | null>(null);
@@ -27,6 +28,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     checkSession();
+  }, []);
+
+  useEffect(() => {
+    const endSession = () => setUser(null);
+
+    window.addEventListener(UNAUTHORIZED, endSession);
+    return () => window.removeEventListener(UNAUTHORIZED, endSession);
   }, []);
 
   return (

@@ -2,8 +2,8 @@ import { useMemo, useState, type FormEvent } from "react";
 import { ArrowLeft, Building2, Search, X } from "lucide-react";
 import FilterDropdown from "../../shared/FilterDropdown";
 
-import type { Department } from "../../../data/departmentsData";
-import type { Member } from "../../../data/membersData";
+import type { Department, Member } from "../../../types/api";
+import { errorMessage } from "../../../api/client";
 
 type Props = {
   department: Department | null;
@@ -13,7 +13,8 @@ type Props = {
     name: string,
     description: string,
     managerMemberId: number | null,
-  ) => void;
+    password: string,
+  ) => Promise<void>;
   onClose: () => void;
 };
 
@@ -34,19 +35,22 @@ export default function DepartmentForm({
   const [departmentFilter, setDepartmentFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [error, setError] = useState("");
+  const [password, setPassword] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const eligibleManagers = useMemo(() => {
     const term = search.trim().toLowerCase();
     return members.filter((member) => {
       const departmentName =
-        departments.find((item) => item.id === member.departmentId)?.name ?? "";
+        departments.find((item) => item.id === member.department_id)?.name ??
+        "";
       const matchesSearch =
-        `${member.fullName} ${member.email} ${departmentName}`
+        `${member.full_name} ${member.email} ${departmentName}`
           .toLowerCase()
           .includes(term);
       const matchesDepartment =
         departmentFilter === "all" ||
-        String(member.departmentId) === departmentFilter;
+        String(member.department_id) === departmentFilter;
       return matchesSearch && matchesDepartment;
     });
   }, [members, departments, search, departmentFilter]);
@@ -82,17 +86,36 @@ export default function DepartmentForm({
     setStep("manager");
   }
 
-  function handleSave() {
+  const selectedMember = members.find(
+    (member) => String(member.id) === managerId,
+  );
+  const needsPassword = selectedMember?.has_account === 0;
+
+  async function handleSave() {
     if (!managerId && !department) {
       setError("Select one active member to manage this department.");
       return;
     }
 
-    onSave(
-      name.trim(),
-      description.trim(),
-      managerId ? Number(managerId) : null,
-    );
+    if (needsPassword && password.length < 8) {
+      setError("Enter an initial password of at least 8 characters.");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+
+    try {
+      await onSave(
+        name.trim(),
+        description.trim(),
+        managerId ? Number(managerId) : null,
+        needsPassword ? password : "",
+      );
+    } catch (err) {
+      setError(errorMessage(err));
+      setSaving(false);
+    }
   }
 
   return (
@@ -183,7 +206,7 @@ export default function DepartmentForm({
                     {pageMembers.map((member) => {
                       const selected = managerId === String(member.id);
                       const memberDepartment = departments.find(
-                        (item) => item.id === member.departmentId,
+                        (item) => item.id === member.department_id,
                       );
                       return (
                         <tr
@@ -204,13 +227,13 @@ export default function DepartmentForm({
                                 )
                               }
                               onClick={(event) => event.stopPropagation()}
-                              aria-label={`Select ${member.fullName} as department manager`}
+                              aria-label={`Select ${member.full_name} as department manager`}
                               className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                             />
                           </td>
                           <td className="px-4 py-3">
                             <div className="font-semibold text-slate-800">
-                              {member.fullName}
+                              {member.full_name}
                             </div>
                             <div className="mt-0.5 text-xs text-slate-500">
                               {member.email}
@@ -282,6 +305,25 @@ export default function DepartmentForm({
               </div>
             </div>
 
+            {needsPassword && (
+              <label className="mt-4 block text-sm font-semibold text-slate-700">
+                Initial password for this manager *
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="At least 8 characters"
+                  className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-normal outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50"
+                />
+                <span className="mt-1 block text-xs font-normal text-slate-500">
+                  This member has no account yet. They will sign in with their
+                  email and this password.
+                </span>
+              </label>
+            )}
+
             {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
 
             <div className="mt-5 flex flex-col-reverse justify-between gap-3 border-t border-slate-100 pt-5 sm:flex-row">
@@ -307,7 +349,7 @@ export default function DepartmentForm({
                 <button
                   type="button"
                   onClick={handleSave}
-                  disabled={!managerId && !department}
+                  disabled={saving || (!managerId && !department)}
                   className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {department ? "Save Changes" : "Create Department"}

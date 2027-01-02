@@ -8,8 +8,8 @@ import {
   CalendarDays,
 } from "lucide-react";
 
-import type { MembershipApplication } from "../../../data/applicationsData";
-import type { Department } from "../../../data/departmentsData";
+import type { Department, MembershipApplication } from "../../../types/api";
+import { formatDbDate } from "../../../api/format";
 
 type Props = {
   application: MembershipApplication;
@@ -27,7 +27,7 @@ export default function ApplicationDetailsModal({
   onReject,
 }: Props) {
   const [departmentId, setDepartmentId] = useState(
-    application.departmentId?.toString() ?? "",
+    application.department_id?.toString() ?? "",
   );
 
   let answers: Record<string, unknown> = {};
@@ -79,7 +79,7 @@ export default function ApplicationDetailsModal({
               <div>
                 <p className="text-xs text-gray-500">Full name</p>
                 <p className="font-semibold text-gray-900">
-                  {application.fullName}
+                  {application.full_name}
                 </p>
               </div>
             </div>
@@ -109,7 +109,7 @@ export default function ApplicationDetailsModal({
               <div>
                 <p className="text-xs text-gray-500">Submitted</p>
                 <p className="font-semibold text-gray-900">
-                  {new Date(application.submittedAt).toLocaleDateString()}
+                  {formatDbDate(application.submitted_at)}
                 </p>
               </div>
             </div>
@@ -144,10 +144,9 @@ export default function ApplicationDetailsModal({
           {!isPending && (
             <div className="rounded-xl bg-gray-50 p-4 text-sm text-gray-600">
               This application has already been {application.status}.
-              {application.reviewedAt && (
+              {application.reviewed_at && (
                 <p className="mt-1">
-                  Reviewed on:{" "}
-                  {new Date(application.reviewedAt).toLocaleDateString()}
+                  Reviewed on: {formatDbDate(application.reviewed_at)}
                 </p>
               )}
             </div>

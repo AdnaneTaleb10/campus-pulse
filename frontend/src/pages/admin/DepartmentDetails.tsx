@@ -10,24 +10,10 @@ import { Building2 } from "lucide-react";
 
 import type { AdminUser } from "../../context/auth";
 
-import {
-  initialDepartments,
-  type Department,
-} from "../../data/departmentsData";
-
-import { initialMembers, type Member } from "../../data/membersData";
-
-import { appendActivity, useLocalData } from "../../data/localStore";
-
-import { useEvents } from "../../data/eventsData";
-
-import {
-  initialUsers,
-  managerUserForDepartment,
-  memberIsManager,
-  ROLE_ID,
-  type UserRecord,
-} from "../../data/usersData";
+import { api, useApi } from "../../api/client";
+import type { ClubEvent, Department, Member } from "../../types/api";
+import LoadState from "../../components/shared/LoadState";
+import Toast from "../../components/shared/Toast";
 
 // Department details components
 import DepartmentHeader from "../../components/admin/department-details/DepartmentHeader";
@@ -55,19 +41,16 @@ function DepartmentDetailsContent({
   const navigate = useNavigate();
 
   const user = useOutletContext<AdminUser>();
-  const events = useEvents();
 
-  // Departments data
-  const [departments] = useLocalData<Department[]>(
-    "departments",
-    initialDepartments,
+  const departmentsRequest = useApi<Department[]>("/admin/departments");
+  const membersRequest = useApi<Member[]>("/admin/members");
+  // HR has no access to events.
+  const eventsRequest = useApi<ClubEvent[]>(
+    user.role === "HR" ? null : "/admin/events",
   );
-
-  // Members data
-  const [allMembers] = useLocalData<Member[]>("members", initialMembers);
-
-  // Users data
-  const [users, setUsers] = useLocalData<UserRecord[]>("users", initialUsers);
+  const departments = departmentsRequest.data ?? [];
+  const allMembers = membersRequest.data ?? [];
+  const events = eventsRequest.data ?? [];
 
   // States
   const [changingManager, setChangingManager] = useState(false);
@@ -75,19 +58,12 @@ function DepartmentDetailsContent({
   const [currentPage, setCurrentPage] = useState(1);
   const [memberSearch, setMemberSearch] = useState("");
   const [memberStatusFilter, setMemberStatusFilter] = useState("all");
+  const [success, setSuccess] = useState("");
 
   const MEMBERS_PER_PAGE = 7;
 
   // Find department
   const department = departments.find((item) => item.id === departmentId);
-
-  const managerUser = department
-    ? managerUserForDepartment(users, department.id)
-    : undefined;
-
-  const departmentManager = allMembers.find(
-    (member) => member.id === managerUser?.memberId,
-  );
 
   // Permissions
   const canChangeManager = user.role === "Club Leader" || user.role === "HR";
@@ -107,6 +83,20 @@ function DepartmentDetailsContent({
         replace
       />
     );
+  }
+
+  const requests = [departmentsRequest, membersRequest, eventsRequest];
+
+  if (requests.some((request) => request.loading || request.error)) {
+    // A failed refresh keeps the data already on screen.
+    if (!departmentsRequest.data || !membersRequest.data) {
+      return (
+        <LoadState
+          error={requests.find((request) => request.error)?.error ?? ""}
+          onRetry={() => requests.forEach((request) => request.reload())}
+        />
+      );
+    }
   }
 
   // Department not found
@@ -135,13 +125,13 @@ function DepartmentDetailsContent({
 
   // Department members
   const departmentMembers = allMembers.filter(
-    (member) => member.departmentId === department.id,
+    (member) => member.department_id === department.id,
   );
 
   const term = memberSearch.trim().toLowerCase();
 
   const filteredDepartmentMembers = departmentMembers.filter((member) => {
-    const matchesSearch = `${member.fullName} ${member.email}`
+    const matchesSearch = `${member.full_name} ${member.email}`
       .toLowerCase()
       .includes(term);
 
@@ -153,10 +143,10 @@ function DepartmentDetailsContent({
 
   // All department events sorted by date
   const departmentEvents = events
-    .filter((event) => event.departmentId === department.id)
+    .filter((event) => event.department_id === department.id)
     .sort(
       (a, b) =>
-        new Date(a.eventDate).getTime() - new Date(b.eventDate).getTime(),
+        new Date(a.event_date).getTime() - new Date(b.event_date).getTime(),
     );
 
   // Only the 3 nearest upcoming events
@@ -193,90 +183,15 @@ function DepartmentDetailsContent({
   }
 
   // Change department manager
-  function saveManagerChange() {
-    if (!canChangeManager || !department || !newManagerId) return;
+  async function saveManagerChange(password: string) {
+    if (!canChangeManager || !newManagerId) return;
 
-    const replacementId = Number(newManagerId);
-
-    const replacement = allMembers.find(
-      (member) =>
-        member.id === replacementId &&
-        member.status === "active" &&
-        !memberIsManager(users, member.id) &&
-        member.departmentId === department.id,
-    );
-
-    if (!replacement) return;
-
-    const usernameBase = replacement.email
-      .split("@")[0]
-      .toLowerCase()
-      .replace(/[^a-z0-9.]/g, ".");
-
-    const usernames = new Set(users.map((account) => account.username));
-
-    let username = usernameBase;
-    let suffix = 2;
-
-    while (usernames.has(username)) {
-      username = `${usernameBase}${suffix++}`;
-    }
-
-    const priorAccount = users.find(
-      (account) => account.memberId === replacement.id,
-    );
-
-    const nextUserId = Math.max(0, ...users.map((account) => account.id)) + 1;
-
-    const updatedUsers = users.map((account) => {
-      if (account.id === managerUser?.id) {
-        return {
-          ...account,
-          isActive: false,
-        };
-      }
-
-      if (account.id === priorAccount?.id) {
-        return {
-          ...account,
-          roleId: ROLE_ID.departmentManager,
-          departmentId: department.id,
-          isActive: true,
-        };
-      }
-
-      return account;
+    await api(`/admin/departments/${departmentId}/manager`, {
+      method: "PUT",
+      body: { member_id: Number(newManagerId), password },
     });
 
-    setUsers(
-      priorAccount
-        ? updatedUsers
-        : [
-            ...updatedUsers,
-            {
-              id: nextUserId,
-              username,
-              passwordHash: "demo-only",
-              roleId: ROLE_ID.departmentManager,
-              memberId: replacement.id,
-              departmentId: department.id,
-              isActive: true,
-              createdAt: new Date().toISOString(),
-            },
-          ],
-    );
-
-    // Activity log
-    appendActivity({
-      actorName: user.username,
-      actorRole: user.role,
-      action: "Updated",
-      target: `Department ${department.name}`,
-      description: `Changed department manager to ${replacement.fullName}.`,
-      departmentId: department.id,
-      departmentName: department.name,
-    });
-
+    setSuccess("Department manager changed successfully.");
     closeManagerPopup();
   }
 
@@ -297,9 +212,11 @@ function DepartmentDetailsContent({
         onBack={() => navigate("/admin/departments")}
       >
         <DepartmentOverview
-          departmentManager={departmentManager}
+          managerName={department.manager_name}
           departmentMembers={departmentMembers}
-          departmentEventsCount={departmentEvents.length}
+          departmentEventsCount={
+            user.role === "HR" ? null : departmentEvents.length
+          }
           upcomingEventsCount={upcomingEvents}
           activeMembersCount={activeMembers}
           canChangeManager={canChangeManager}
@@ -344,16 +261,18 @@ function DepartmentDetailsContent({
       />
 
       {/* Change Manager Modal */}
-      <ChangeManagerModal
-        isOpen={changingManager && canChangeManager}
-        department={department}
-        allMembers={allMembers}
-        users={users}
-        newManagerId={newManagerId}
-        onManagerChange={setNewManagerId}
-        onClose={closeManagerPopup}
-        onSave={saveManagerChange}
-      />
+      {changingManager && canChangeManager && (
+        <ChangeManagerModal
+          department={department}
+          allMembers={allMembers}
+          newManagerId={newManagerId}
+          onManagerChange={setNewManagerId}
+          onClose={closeManagerPopup}
+          onSave={saveManagerChange}
+        />
+      )}
+
+      <Toast message={success} onClose={() => setSuccess("")} />
     </div>
   );
 }

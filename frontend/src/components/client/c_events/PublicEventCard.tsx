@@ -1,12 +1,12 @@
 import { CalendarDays, Clock, MapPin, Users } from "lucide-react";
-import type { ClubEvent } from "../../../data/eventsData";
+import type { PublicEvent } from "../../../types/api";
 
 type Props = {
-  event: ClubEvent;
+  event: PublicEvent;
 };
 
 export default function PublicEventCard({ event }: Props) {
-  const date = new Date(event.eventDate);
+  const date = new Date(event.event_date);
 
   return (
     <article className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
@@ -35,13 +35,15 @@ export default function PublicEventCard({ event }: Props) {
             })}
           </div>
 
-          <div className="flex items-center gap-2">
-            <Clock size={17} className="text-indigo-500" />
-            {date.toLocaleTimeString("en-US", {
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
-          </div>
+          {event.event_date.includes("T") && (
+            <div className="flex items-center gap-2">
+              <Clock size={17} className="text-indigo-500" />
+              {date.toLocaleTimeString("en-US", {
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </div>
+          )}
 
           <div className="flex items-center gap-2">
             <MapPin size={17} className="text-indigo-500" />

@@ -1,13 +1,12 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import type { Member } from "../../../data/membersData.ts";
-import type { Department } from "../../../data/departmentsData";
+import type { Department, Member, MemberInput } from "../../../types/api";
 
 type MemberFormProps = {
   member: Member | null;
   departments: Department[];
   fixedDepartmentId: number | null;
-  onSubmit: (data: Omit<Member, "id">) => void;
+  onSubmit: (data: MemberInput) => void;
   onCancel: () => void;
 };
 
@@ -18,27 +17,25 @@ export default function MemberForm({
   onSubmit,
   onCancel,
 }: MemberFormProps) {
-  const [fullName, setFullName] = useState(member?.fullName ?? "");
+  const [full_name, setFullName] = useState(member?.full_name ?? "");
   const [email, setEmail] = useState(member?.email ?? "");
   const [phone, setPhone] = useState(member?.phone ?? "");
   const [departmentId, setDepartmentId] = useState(
-    member?.departmentId ?? fixedDepartmentId ?? departments[0]?.id ?? 0,
+    member?.department_id ?? fixedDepartmentId ?? departments[0]?.id ?? 0,
   );
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    if (!fullName.trim() || !email.trim() || !phone.trim() || !departmentId) {
+    if (!full_name.trim() || !email.trim() || !phone.trim() || !departmentId) {
       return;
     }
 
     onSubmit({
-      fullName: fullName.trim(),
+      full_name: full_name.trim(),
       email: email.trim(),
       phone: phone.trim(),
-      departmentId,
-      status: member?.status ?? "active",
-      joinedAt: member?.joinedAt ?? new Date().toISOString().slice(0, 10),
+      department_id: departmentId,
     });
   };
 
@@ -50,7 +47,7 @@ export default function MemberForm({
         </label>
         <input
           required
-          value={fullName}
+          value={full_name}
           onChange={(e) => setFullName(e.target.value)}
           placeholder="Enter full name"
           className="w-full px-4 py-2.5 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500"

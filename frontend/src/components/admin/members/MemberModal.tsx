@@ -1,13 +1,12 @@
 import { X, UserPlus, UserRoundPen } from "lucide-react";
-import type { Member } from "../../../data/membersData.ts";
-import type { Department } from "../../../data/departmentsData";
+import type { Department, Member, MemberInput } from "../../../types/api";
 import MemberForm from "./MemberForm";
 
 type MemberModalProps = {
   member: Member | null;
   departments: Department[];
   fixedDepartmentId: number | null;
-  onSubmit: (data: Omit<Member, "id">) => void;
+  onSubmit: (data: MemberInput) => void;
   onClose: () => void;
 };
 

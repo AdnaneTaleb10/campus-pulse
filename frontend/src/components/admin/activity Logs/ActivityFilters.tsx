@@ -1,6 +1,6 @@
 import { Search } from "lucide-react";
 
-import type { ActivityAction } from "../../../data/activityLogsData";
+import type { ActivityAction } from "../../../types/api";
 
 export type ActivityFilter = "all" | ActivityAction;
 

@@ -1,20 +1,13 @@
 import { Pencil, Trash2 } from "lucide-react";
-import type { ClubEvent } from "../../../data/eventsData";
-import type { Department } from "../../../data/departmentsData";
+import type { ClubEvent } from "../../../types/api";
 
 type Props = {
   events: ClubEvent[];
-  departments: Department[];
   onEdit: (event: ClubEvent) => void;
   onDelete: (event: ClubEvent) => void;
 };
 
-export default function EventsTable({
-  events,
-  departments,
-  onEdit,
-  onDelete,
-}: Props) {
+export default function EventsTable({ events, onEdit, onDelete }: Props) {
   return (
     <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
       <div className="overflow-x-auto">
@@ -39,13 +32,11 @@ export default function EventsTable({
                 </td>
 
                 <td className="px-6 py-4 text-gray-600">
-                  {departments.find(
-                    (department) => department.id === event.departmentId,
-                  )?.name ?? "Unknown"}
+                  {event.department_name ?? "Club-wide"}
                 </td>
 
                 <td className="px-6 py-4 text-gray-600">
-                  {new Date(event.eventDate).toLocaleDateString()}
+                  {new Date(event.event_date).toLocaleDateString()}
                 </td>
 
                 <td className="px-6 py-4">

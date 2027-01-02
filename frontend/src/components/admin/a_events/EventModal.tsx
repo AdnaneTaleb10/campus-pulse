@@ -1,17 +1,19 @@
 import { X, CalendarDays } from "lucide-react";
-import EventForm, { type EventFormData } from "./EventForm";
-import type { ClubEvent } from "../../../data/eventsData";
+import EventForm from "./EventForm";
+import type { ClubEvent, Department, EventInput } from "../../../types/api";
 
 type Props = {
   event: ClubEvent | null;
+  departments: Department[];
   departmentId: number | null;
   canChooseDepartment: boolean;
   onClose: () => void;
-  onSave: (data: EventFormData) => void;
+  onSave: (data: EventInput) => Promise<void>;
 };
 
 export default function EventModal({
   event,
+  departments,
   departmentId,
   canChooseDepartment,
   onClose,
@@ -59,6 +61,7 @@ export default function EventModal({
         <div className="overflow-y-auto px-5 py-6 sm:px-7">
           <EventForm
             initialEvent={event}
+            departments={departments}
             departmentId={departmentId}
             canChooseDepartment={canChooseDepartment}
             onSubmit={onSave}

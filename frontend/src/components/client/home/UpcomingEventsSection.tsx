@@ -1,18 +1,17 @@
 import { ArrowRight, CalendarDays, Clock3, MapPin } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useEvents } from "../../../data/eventsData";
-import { initialDepartments } from "../../../data/departmentsData";
-import { useLocalData } from "../../../data/localStore";
+import { useApi } from "../../../api/client";
+import type { PublicEvent } from "../../../types/api";
+import LoadState from "../../shared/LoadState";
 
 export default function UpcomingEventsSection() {
-  const allEvents = useEvents();
-  const [departments] = useLocalData("departments", initialDepartments);
+  const { data, error, reload } = useApi<PublicEvent[]>("/events");
   const today = new Date().toISOString().slice(0, 10);
-  const events = allEvents
-    .filter((event) => event.status === "upcoming" && event.eventDate >= today)
+  const events = (data ?? [])
+    .filter((event) => event.status === "upcoming" && event.event_date >= today)
     .sort(
       (a, b) =>
-        new Date(a.eventDate).getTime() - new Date(b.eventDate).getTime(),
+        new Date(a.event_date).getTime() - new Date(b.event_date).getTime(),
     )
     .slice(0, 3);
 
@@ -46,7 +45,9 @@ export default function UpcomingEventsSection() {
           </Link>
         </div>
 
-        {events.length === 0 ? (
+        {!data ? (
+          <LoadState error={error} onRetry={reload} />
+        ) : events.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-primary">
               <CalendarDays size={23} />
@@ -70,9 +71,7 @@ export default function UpcomingEventsSection() {
                   <div className="absolute -bottom-14 right-20 h-32 w-32 rounded-full border border-white/20" />
                   <div className="relative flex w-full items-end justify-between gap-3">
                     <span className="rounded-full border border-white/20 bg-white/15 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-sm">
-                      {departments.find(
-                        (department) => department.id === event.departmentId,
-                      )?.name ?? "Campus event"}
+                      {event.department_name ?? "Campus event"}
                     </span>
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white backdrop-blur-sm">
                       <CalendarDays size={22} />
@@ -99,7 +98,7 @@ export default function UpcomingEventsSection() {
                   <div className="space-y-2.5 border-t border-slate-100 pt-4 text-sm text-slate-500">
                     <p className="flex items-center gap-2.5">
                       <Clock3 size={16} className="shrink-0 text-indigo-400" />
-                      {formatDate(event.eventDate)}
+                      {formatDate(event.event_date)}
                     </p>
                     <p className="flex items-center gap-2.5">
                       <MapPin size={16} className="shrink-0 text-indigo-400" />

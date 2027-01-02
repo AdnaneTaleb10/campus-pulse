@@ -24,8 +24,8 @@ import {
 
 import { useAuth } from "../../context/auth";
 import type { AdminUser } from "../../context/auth";
-import { initialDepartments } from "../../data/departmentsData";
-import { useLocalData } from "../../data/localStore";
+import { useApi } from "../../api/client";
+import type { Department } from "../../types/api";
 import NotificationPopover from "../../components/admin/notifications/NotificationPopover";
 
 type NavigationItem = {
@@ -103,7 +103,9 @@ export default function AdminLayout() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [departments] = useLocalData("departments", initialDepartments);
+  const { data: departments = [] } = useApi<Department[]>(
+    user ? "/admin/departments" : null,
+  );
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
 

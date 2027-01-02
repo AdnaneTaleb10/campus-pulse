@@ -7,12 +7,9 @@ import {
 } from "react-router-dom";
 
 import type { AdminUser } from "../../context/auth";
-import { useEvents } from "../../data/eventsData";
-import {
-  initialDepartments,
-  type Department,
-} from "../../data/departmentsData";
-import { useLocalData } from "../../data/localStore";
+import { useApi } from "../../api/client";
+import type { ClubEvent, Department } from "../../types/api";
+import LoadState from "../../components/shared/LoadState";
 
 export default function DepartmentEvents() {
   const user = useOutletContext<AdminUser>();
@@ -20,11 +17,12 @@ export default function DepartmentEvents() {
   const { id } = useParams();
 
   const departmentId = Number(id);
-  const events = useEvents();
-  const [departments] = useLocalData<Department[]>(
-    "departments",
-    initialDepartments,
+  const departmentsRequest = useApi<Department[]>("/admin/departments");
+  const eventsRequest = useApi<ClubEvent[]>(
+    user.role === "HR" ? null : "/admin/events",
   );
+  const departments = departmentsRequest.data ?? [];
+  const events = eventsRequest.data ?? [];
 
   // HR must not access this page.
   if (user.role === "HR") {
@@ -46,6 +44,18 @@ export default function DepartmentEvents() {
             : "/admin/departments"
         }
         replace
+      />
+    );
+  }
+
+  if (!departmentsRequest.data || !eventsRequest.data) {
+    return (
+      <LoadState
+        error={departmentsRequest.error || eventsRequest.error}
+        onRetry={() => {
+          departmentsRequest.reload();
+          eventsRequest.reload();
+        }}
       />
     );
   }
@@ -72,10 +82,10 @@ export default function DepartmentEvents() {
   }
 
   const departmentEvents = events
-    .filter((event) => event.departmentId === department.id)
+    .filter((event) => event.department_id === department.id)
     .sort(
       (a, b) =>
-        new Date(a.eventDate).getTime() - new Date(b.eventDate).getTime(),
+        new Date(a.event_date).getTime() - new Date(b.event_date).getTime(),
     );
 
   const upcomingCount = departmentEvents.filter(
@@ -195,7 +205,7 @@ export default function DepartmentEvents() {
                       size={16}
                       className="shrink-0 text-indigo-500"
                     />
-                    <span>{new Date(event.eventDate).toLocaleString()}</span>
+                    <span>{new Date(event.event_date).toLocaleString()}</span>
                   </div>
 
                   <div className="flex items-center gap-2">

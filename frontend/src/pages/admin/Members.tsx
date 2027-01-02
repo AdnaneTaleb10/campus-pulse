@@ -17,35 +17,13 @@ import {
 
 import type { AdminUser } from "../../context/auth";
 
-import { initialMembers, type Member } from "../../data/membersData";
-import {
-  initialDepartments,
-  type Department,
-} from "../../data/departmentsData";
-import { appendActivity, useLocalData } from "../../data/localStore";
-import {
-  initialUsers,
-  memberIsManager,
-  type UserRecord,
-} from "../../data/usersData";
+import { api, errorMessage, useApi } from "../../api/client";
+import { formatDbDate } from "../../api/format";
+import type { Department, Member, MemberInput } from "../../types/api";
 import ActionDialog from "../../components/admin/shared/ActionDialog";
 import FilterDropdown from "../../components/shared/FilterDropdown";
-
-type MemberRole = "Member" | "Department Manager";
-type MemberStatus = Member["status"];
-
-type MemberRecord = {
-  id: number;
-  fullName: string;
-  email: string;
-  phone: string | null;
-  departmentId: number | null;
-  role: MemberRole;
-  status: MemberStatus;
-  joinedAt: string;
-};
-
-type MemberFormData = Omit<MemberRecord, "id">;
+import LoadState from "../../components/shared/LoadState";
+import Toast from "../../components/shared/Toast";
 
 type Feedback = {
   title: string;
@@ -56,23 +34,11 @@ type Feedback = {
 
 const MEMBERS_PER_PAGE = 7;
 
-function toMemberRow(member: MemberRecord): Member {
-  return {
-    id: member.id,
-    fullName: member.fullName,
-    email: member.email,
-    phone: member.phone,
-    departmentId: member.departmentId,
-    status: member.status,
-    joinedAt: member.joinedAt,
-  };
-}
-
 type MemberDialogProps = {
-  member: MemberRecord | null;
+  member: Member | null;
   departments: Department[];
   onClose: () => void;
-  onSave: (data: MemberFormData) => void;
+  onSave: (data: MemberInput) => Promise<void>;
 };
 
 function MemberDialog({
@@ -81,25 +47,23 @@ function MemberDialog({
   onClose,
   onSave,
 }: MemberDialogProps) {
-  const [formData, setFormData] = useState<MemberFormData>({
-    fullName: member?.fullName ?? "",
+  const [formData, setFormData] = useState<MemberInput>({
+    full_name: member?.full_name ?? "",
     email: member?.email ?? "",
     phone: member?.phone ?? "",
-    departmentId: member?.departmentId ?? null,
-    role: member?.role ?? "Member",
-    status: member?.status ?? "active",
-    joinedAt: member?.joinedAt ?? new Date().toISOString().slice(0, 10),
+    department_id: member?.department_id ?? null,
   });
 
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const fullName = formData.fullName.trim();
+    const full_name = formData.full_name.trim();
     const email = formData.email.trim();
 
-    if (!fullName || !email) {
+    if (!full_name || !email) {
       setError("Full name and email are required.");
       return;
     }
@@ -109,17 +73,25 @@ function MemberDialog({
       return;
     }
 
-    if (!member && formData.departmentId === null) {
+    if (!member && formData.department_id === null) {
       setError("Please select a department.");
       return;
     }
 
-    onSave({
-      ...formData,
-      fullName,
-      email,
-      phone: formData.phone?.trim() || null,
-    });
+    setSaving(true);
+    setError("");
+
+    try {
+      await onSave({
+        ...formData,
+        full_name,
+        email,
+        phone: formData.phone.trim(),
+      });
+    } catch (err) {
+      setError(errorMessage(err));
+      setSaving(false);
+    }
   }
 
   return (
@@ -157,9 +129,9 @@ function MemberDialog({
             </label>
             <input
               type="text"
-              value={formData.fullName}
+              value={formData.full_name}
               onChange={(event) =>
-                setFormData({ ...formData, fullName: event.target.value })
+                setFormData({ ...formData, full_name: event.target.value })
               }
               placeholder="Enter full name"
               className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
@@ -203,16 +175,16 @@ function MemberDialog({
               Department{member ? " (optional)" : " *"}
             </label>
             <select
-              value={formData.departmentId ?? ""}
+              value={formData.department_id ?? ""}
               onChange={(event) =>
                 setFormData({
                   ...formData,
-                  departmentId: event.target.value
+                  department_id: event.target.value
                     ? Number(event.target.value)
                     : null,
                 })
               }
-              disabled={member?.role === "Department Manager"}
+              disabled={Boolean(member?.is_manager)}
               required={!member}
               className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
             >
@@ -236,6 +208,7 @@ function MemberDialog({
 
             <button
               type="submit"
+              disabled={saving}
               className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
             >
               {member ? "Save Changes" : "Add Member"}
@@ -255,21 +228,17 @@ export default function Members() {
     ? Number(searchParams.get("departmentId"))
     : null;
 
-  const [memberRows, setMemberRows] = useLocalData<Member[]>(
-    "members",
-    initialMembers,
-  );
+  const isDepartmentManager = user.role === "Department Manager";
+  const canManageMembers = user.role === "Club Leader" || user.role === "HR";
+  const canChangeMemberStatus = canManageMembers || isDepartmentManager;
 
-  const [users] = useLocalData<UserRecord[]>("users", initialUsers);
-  const [departments] = useLocalData<Department[]>(
-    "departments",
-    initialDepartments,
+  const membersRequest = useApi<Member[]>("/admin/members");
+  const departmentsRequest = useApi<Department[]>("/admin/departments");
+  const members = useMemo(
+    () => membersRequest.data ?? [],
+    [membersRequest.data],
   );
-
-  const members: MemberRecord[] = memberRows.map((member) => ({
-    ...member,
-    role: memberIsManager(users, member.id) ? "Department Manager" : "Member",
-  }));
+  const departments = departmentsRequest.data ?? [];
 
   const [search, setSearch] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("all");
@@ -277,14 +246,9 @@ export default function Members() {
   const [currentPage, setCurrentPage] = useState(1);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedMember, setSelectedMember] = useState<MemberRecord | null>(
-    null,
-  );
+  const [selectedMember, setSelectedMember] = useState<Member | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-
-  const isDepartmentManager = user.role === "Department Manager";
-  const canManageMembers = user.role === "Club Leader" || user.role === "HR";
-  const canChangeMemberStatus = canManageMembers || isDepartmentManager;
+  const [success, setSuccess] = useState("");
 
   const visibleMembers = useMemo(() => {
     let result = members;
@@ -293,13 +257,13 @@ export default function Members() {
       if (user.departmentId === null) return [];
 
       result = result.filter(
-        (member) => member.departmentId === user.departmentId,
+        (member) => member.department_id === user.departmentId,
       );
     }
 
     if (requestedDepartmentId !== null) {
       result = result.filter(
-        (member) => member.departmentId === requestedDepartmentId,
+        (member) => member.department_id === requestedDepartmentId,
       );
     }
 
@@ -311,13 +275,13 @@ export default function Members() {
 
     return visibleMembers.filter((member) => {
       const matchesSearch =
-        member.fullName.toLowerCase().includes(searchValue) ||
+        member.full_name.toLowerCase().includes(searchValue) ||
         member.email.toLowerCase().includes(searchValue) ||
         (member.phone ?? "").toLowerCase().includes(searchValue);
 
       const matchesDepartment =
         departmentFilter === "all" ||
-        String(member.departmentId) === departmentFilter;
+        String(member.department_id) === departmentFilter;
 
       const matchesStatus =
         statusFilter === "all" || member.status === statusFilter;
@@ -371,119 +335,53 @@ export default function Members() {
     setIsModalOpen(true);
   }
 
-  function openEditModal(member: MemberRecord) {
+  function openEditModal(member: Member) {
     if (!canManageMembers) return;
 
     setSelectedMember(member);
     setIsModalOpen(true);
   }
 
-  function handleSaveMember(data: MemberFormData) {
+  async function handleSaveMember(data: MemberInput) {
     if (!canManageMembers) return;
 
-    if (
-      selectedMember?.role === "Department Manager" &&
-      data.departmentId !== selectedMember.departmentId
-    ) {
-      setFeedback({
-        title: "Manager change required",
-        message:
-          "To replace this Department Manager, choose their replacement from the department management page.",
-      });
-      return;
-    }
+    await api(
+      selectedMember ? `/admin/members/${selectedMember.id}` : "/admin/members",
+      { method: selectedMember ? "PUT" : "POST", body: data },
+    );
 
-    let savedMember: MemberRecord;
-    let updatedMembers: Member[];
-
-    if (selectedMember) {
-      savedMember = { ...selectedMember, ...data };
-
-      updatedMembers = memberRows.map((member) =>
-        member.id === selectedMember.id ? toMemberRow(savedMember) : member,
-      );
-    } else {
-      const normalizedEmail = data.email.trim().toLowerCase();
-
-      const emailExists = members.some(
-        (member) => member.email.trim().toLowerCase() === normalizedEmail,
-      );
-
-      if (emailExists) {
-        setFeedback({
-          title: "Email already in use",
-          message:
-            "A member with this email address already exists. Use a different email address.",
-        });
-        return;
-      }
-
-      savedMember = {
-        id: Math.max(0, ...members.map((member) => member.id)) + 1,
-        ...data,
-        email: normalizedEmail,
-        status: "active",
-        joinedAt: new Date().toISOString().slice(0, 10),
-      };
-
-      updatedMembers = [toMemberRow(savedMember), ...memberRows];
-    }
-
-    setMemberRows(updatedMembers);
-
-    appendActivity({
-      actorName: user.username,
-      actorRole: user.role,
-      action: selectedMember ? "Updated" : "Created",
-      target: `Member ${savedMember.fullName}`,
-      description: `${selectedMember ? "Updated" : "Added"} member ${savedMember.fullName}.`,
-      departmentId: savedMember.departmentId,
-      departmentName: getDepartmentName(savedMember.departmentId),
-    });
-
+    setSuccess(
+      selectedMember
+        ? "Member updated successfully."
+        : "Member added successfully.",
+    );
     setIsModalOpen(false);
     setSelectedMember(null);
   }
 
-  function handleToggleStatus(id: number) {
-    if (!canChangeMemberStatus) return;
-
-    const member = members.find((item) => item.id === id);
-
-    if (!member) return;
-
-    if (
-      isDepartmentManager &&
-      (member.departmentId !== user.departmentId ||
-        member.role === "Department Manager")
-    ) {
-      return;
+  async function runAction(action: () => Promise<unknown>, message: string) {
+    try {
+      await action();
+      setSuccess(message);
+    } catch (err) {
+      setFeedback({ title: "Action failed", message: errorMessage(err) });
     }
+  }
+
+  function handleToggleStatus(member: Member) {
+    if (!canChangeMemberStatus) return;
 
     const isActive = member.status === "active";
 
-    const memberName = member.fullName;
-    const departmentId = member.departmentId;
-
-    function updateStatus() {
-      setMemberRows((current) =>
-        current.map((item) =>
-          item.id === id
-            ? { ...item, status: isActive ? "inactive" : "active" }
-            : item,
-        ),
+    const updateStatus = () =>
+      runAction(
+        () =>
+          api(`/admin/members/${member.id}/status`, {
+            method: "PATCH",
+            body: { status: isActive ? "inactive" : "active" },
+          }),
+        `Member ${isActive ? "deactivated" : "activated"} successfully.`,
       );
-
-      appendActivity({
-        actorName: user.username,
-        actorRole: user.role,
-        action: "Updated",
-        target: `Member ${memberName}`,
-        description: `${isActive ? "Deactivated" : "Activated"} member ${memberName}.`,
-        departmentId,
-        departmentName: getDepartmentName(departmentId),
-      });
-    }
 
     // Only deactivation requires confirmation.
     if (!isActive) {
@@ -493,37 +391,37 @@ export default function Members() {
 
     setFeedback({
       title: "Deactivate member?",
-      message: `Are you sure you want to deactivate ${member.fullName}? They will be marked as inactive.`,
+      message: `Are you sure you want to deactivate ${member.full_name}? They will be marked as inactive.`,
       confirmLabel: "Deactivate member",
       onConfirm: updateStatus,
     });
   }
 
-  function handleDeleteMember(id: number) {
+  function handleDeleteMember(member: Member) {
     if (!canManageMembers) return;
-
-    const member = members.find((item) => item.id === id);
-
-    if (!member) return;
 
     setFeedback({
       title: "Delete member?",
-      message: `Are you sure you want to delete ${member.fullName}? This action cannot be undone.`,
+      message: `Are you sure you want to delete ${member.full_name}? This action cannot be undone.`,
       confirmLabel: "Delete member",
-      onConfirm: () => {
-        setMemberRows((current) => current.filter((item) => item.id !== id));
-
-        appendActivity({
-          actorName: user.username,
-          actorRole: user.role,
-          action: "Deleted",
-          target: `Member ${member.fullName}`,
-          description: `Deleted member ${member.fullName}.`,
-          departmentId: member.departmentId,
-          departmentName: getDepartmentName(member.departmentId),
-        });
-      },
+      onConfirm: () =>
+        runAction(
+          () => api(`/admin/members/${member.id}`, { method: "DELETE" }),
+          "Member deleted successfully.",
+        ),
     });
+  }
+
+  if (!membersRequest.data || !departmentsRequest.data) {
+    return (
+      <LoadState
+        error={membersRequest.error || departmentsRequest.error}
+        onRetry={() => {
+          membersRequest.reload();
+          departmentsRequest.reload();
+        }}
+      />
+    );
   }
 
   return (
@@ -694,8 +592,7 @@ export default function Members() {
 
             <tbody className="divide-y divide-slate-100">
               {currentMembers.map((member) => {
-                const isDepartmentManagerMember =
-                  member.role === "Department Manager";
+                const isDepartmentManagerMember = Boolean(member.is_manager);
 
                 return (
                   <tr
@@ -705,7 +602,7 @@ export default function Members() {
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
                         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-600">
-                          {member.fullName
+                          {member.full_name
                             .split(" ")
                             .map((part) => part[0])
                             .slice(0, 2)
@@ -713,7 +610,7 @@ export default function Members() {
                             .toUpperCase()}
                         </div>
                         <span className="font-semibold text-slate-800">
-                          {member.fullName}
+                          {member.full_name}
                         </span>
                       </div>
                     </td>
@@ -730,18 +627,20 @@ export default function Members() {
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-2 text-sm text-slate-600">
                         <Building2 size={15} className="text-slate-400" />
-                        {getDepartmentName(member.departmentId)}
+                        {getDepartmentName(member.department_id)}
                       </div>
                     </td>
 
                     <td className="px-6 py-4">
                       <span className="inline-flex rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700">
-                        {member.role}
+                        {isDepartmentManagerMember
+                          ? "Department Manager"
+                          : "Member"}
                       </span>
                     </td>
 
                     <td className="px-6 py-4 text-sm text-slate-500">
-                      {member.joinedAt}
+                      {formatDbDate(member.joined_at)}
                     </td>
 
                     <td className="px-6 py-4">
@@ -771,7 +670,7 @@ export default function Members() {
 
                           {(!isDepartmentManagerMember || canManageMembers) && (
                             <button
-                              onClick={() => handleToggleStatus(member.id)}
+                              onClick={() => handleToggleStatus(member)}
                               title={
                                 member.status === "active"
                                   ? "Deactivate member"
@@ -785,7 +684,7 @@ export default function Members() {
 
                           {canManageMembers && !isDepartmentManagerMember && (
                             <button
-                              onClick={() => handleDeleteMember(member.id)}
+                              onClick={() => handleDeleteMember(member)}
                               title="Delete member"
                               className="rounded-lg p-2 text-red-600 hover:bg-red-50"
                             >
@@ -897,6 +796,8 @@ export default function Members() {
           onSave={handleSaveMember}
         />
       )}
+
+      <Toast message={success} onClose={() => setSuccess("")} />
 
       {feedback && (
         <ActionDialog

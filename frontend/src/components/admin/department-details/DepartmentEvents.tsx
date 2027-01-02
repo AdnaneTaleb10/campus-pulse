@@ -1,6 +1,6 @@
 import { CalendarDays, Clock, MapPin } from "lucide-react";
 
-import type { ClubEvent } from "../../../data/eventsData";
+import type { ClubEvent } from "../../../types/api";
 
 type Props = {
   events: ClubEvent[];
@@ -71,7 +71,7 @@ export default function DepartmentEvents({ events, onViewAll }: Props) {
               <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-slate-100 pt-4 text-xs text-slate-500">
                 <span className="flex items-center gap-1.5">
                   <Clock size={14} />
-                  {new Date(event.eventDate).toLocaleString()}
+                  {new Date(event.event_date).toLocaleString()}
                 </span>
 
                 <span className="flex items-center gap-1.5">

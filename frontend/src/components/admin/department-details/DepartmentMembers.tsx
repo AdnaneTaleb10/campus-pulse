@@ -7,7 +7,8 @@ import {
   ArrowLeft,
 } from "lucide-react";
 
-import type { Member } from "../../../data/membersData";
+import type { Member } from "../../../types/api";
+import { formatDbDate } from "../../../api/format";
 import FilterDropdown from "../../shared/FilterDropdown";
 
 type Props = {
@@ -119,11 +120,11 @@ export default function DepartmentMembers({
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-50 text-sm font-bold text-indigo-700">
-                            {member.fullName.charAt(0)}
+                            {member.full_name.charAt(0)}
                           </div>
 
                           <span className="text-sm font-semibold text-slate-800">
-                            {member.fullName}
+                            {member.full_name}
                           </span>
                         </div>
                       </td>
@@ -136,7 +137,7 @@ export default function DepartmentMembers({
                       </td>
 
                       <td className="px-6 py-4 text-sm text-slate-500">
-                        {new Date(member.joinedAt).toLocaleDateString()}
+                        {formatDbDate(member.joined_at)}
                       </td>
 
                       <td className="px-6 py-4">

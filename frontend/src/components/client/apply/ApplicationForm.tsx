@@ -1,9 +1,5 @@
 import { useState, type FormEvent } from "react";
-import {
-  initialApplications,
-  type MembershipApplication,
-} from "../../../data/applicationsData";
-import { useLocalData } from "../../../data/localStore";
+import { api } from "../../../api/client";
 
 type Department = {
   id: number;
@@ -19,11 +15,6 @@ function ApplicationForm({ departments, onSuccess }: ApplicationFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  const [applications, setApplications] = useLocalData<MembershipApplication[]>(
-    "applications",
-    initialApplications,
-  );
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -33,40 +24,19 @@ function ApplicationForm({ departments, onSuccess }: ApplicationFormProps) {
     setError("");
 
     try {
-      const email = String(formData.get("email")).trim().toLowerCase();
-
-      if (
-        applications.some(
-          (application) =>
-            application.email.toLowerCase() === email &&
-            application.status === "pending",
-        )
-      ) {
-        throw new Error("An application with this email is already pending.");
-      }
-
-      const nextId = Math.max(0, ...applications.map((item) => item.id)) + 1;
-      const departmentId = Number(formData.get("department_id"));
-      const fullName = String(formData.get("full_name")).trim();
-
-      setApplications((current) => [
-        {
-          id: nextId,
-          fullName,
-          email,
+      await api("/applications", {
+        method: "POST",
+        body: {
+          full_name: String(formData.get("full_name")).trim(),
+          email: String(formData.get("email")).trim().toLowerCase(),
           phone: String(formData.get("phone") || "").trim() || null,
-          departmentId,
-          answers: JSON.stringify({
+          department_id: Number(formData.get("department_id")),
+          answers: {
             motivation: formData.get("motivation"),
             skills: formData.get("skills"),
-          }),
-          status: "pending",
-          reviewedBy: null,
-          submittedAt: new Date().toISOString(),
-          reviewedAt: null,
+          },
         },
-        ...current,
-      ]);
+      });
 
       onSuccess();
     } catch (error) {

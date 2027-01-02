@@ -1,5 +1,5 @@
 import { Building2, Eye, Pencil } from "lucide-react";
-import type { Department } from "../../../data/departmentsData";
+import type { Department } from "../../../types/api";
 
 type Props = {
   department: Department;

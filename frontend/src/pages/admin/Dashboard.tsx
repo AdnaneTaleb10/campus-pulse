@@ -12,54 +12,41 @@ import StatCard from "../../components/admin/dashboard/StatCard";
 import RecentActivity from "../../components/admin/dashboard/RecentActivity";
 import type { ActivityItem } from "../../components/admin/dashboard/RecentActivity";
 
-import { initialMembers } from "../../data/membersData";
-import { useEvents } from "../../data/eventsData";
-import { initialDepartments } from "../../data/departmentsData";
-import { initialApplications } from "../../data/applicationsData";
-import { initialActivityLogs } from "../../data/activityLogsData";
-import { useLocalData } from "../../data/localStore";
+import { useApi } from "../../api/client";
+import type { ActivityLog, DashboardStats, Department } from "../../types/api";
+import LoadState from "../../components/shared/LoadState";
 
 export default function Dashboard() {
   const user = useOutletContext<AdminUser>();
 
-  const events = useEvents();
-  const [members] = useLocalData("members", initialMembers);
-  const [departments] = useLocalData("departments", initialDepartments);
-  const [applications] = useLocalData("applications", initialApplications);
-  const [activityLogs] = useLocalData("activity", initialActivityLogs);
-
   const isManager = user.role === "Department Manager";
 
-  // Department Manager: only data from their own department.
-  const departmentMembers = isManager
-    ? members.filter((member) => member.departmentId === user.departmentId)
-    : members;
+  const statsRequest = useApi<DashboardStats>("/admin/dashboard");
+  // The server already limits a manager's logs to their department.
+  const logsRequest = useApi<ActivityLog[]>("/admin/activity-logs");
+  // Managers only get their own department from the admin API.
+  const departmentsRequest = useApi<Department[]>(
+    isManager ? "/departments" : null,
+  );
 
-  const departmentEvents = isManager
-    ? events.filter((event) => event.departmentId === user.departmentId)
-    : events;
+  const stats = statsRequest.data;
+  const requests = [statsRequest, logsRequest, departmentsRequest];
 
-  // For a Department Manager, count every department except their own.
-  const otherDepartments = isManager
-    ? departments.filter((department) => department.id !== user.departmentId)
-    : departments;
+  if (!stats || !logsRequest.data || (isManager && !departmentsRequest.data)) {
+    return (
+      <LoadState
+        error={requests.find((request) => request.error)?.error ?? ""}
+        onRetry={() => requests.forEach((request) => request.reload())}
+      />
+    );
+  }
 
-  const pendingApplications = applications.filter(
-    (application) => application.status === "pending",
-  ).length;
+  const otherDepartments = (departmentsRequest.data ?? []).filter(
+    (department) => department.id !== user.departmentId,
+  );
 
-  // Activity logs are also restricted to the manager's department.
-  const visibleActivityLogs = isManager
-    ? activityLogs.filter(
-        (activity) => activity.departmentId === user.departmentId,
-      )
-    : activityLogs;
-
-  const activities: ActivityItem[] = [...visibleActivityLogs]
-    .sort(
-      (a, b) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-    )
+  // Already sorted newest first.
+  const activities: ActivityItem[] = logsRequest.data
     .slice(0, 3)
     .map((activity) => ({
       id: String(activity.id),
@@ -118,7 +105,7 @@ export default function Dashboard() {
         >
           <StatCard
             title="Total Members"
-            value={departmentMembers.length}
+            value={stats.members}
             description={
               isManager ? "Members in your department" : "Registered members"
             }
@@ -129,7 +116,7 @@ export default function Dashboard() {
           {user.role !== "HR" && (
             <StatCard
               title="Total Events"
-              value={departmentEvents.length}
+              value={stats.events}
               description={
                 isManager
                   ? "Events in your department"
@@ -143,7 +130,7 @@ export default function Dashboard() {
           {!isManager && (
             <StatCard
               title="Pending Applications"
-              value={pendingApplications}
+              value={stats.pendingApplications}
               description="Applications awaiting review"
               icon={<ClipboardList size={23} />}
               color="amber"
@@ -152,7 +139,7 @@ export default function Dashboard() {
 
           <StatCard
             title={isManager ? "Other Departments" : "Departments"}
-            value={otherDepartments.length}
+            value={isManager ? otherDepartments.length : stats.departments}
             description={
               isManager
                 ? "Departments outside your department"

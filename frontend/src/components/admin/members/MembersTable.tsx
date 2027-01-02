@@ -1,6 +1,5 @@
 import { Edit, Power, Users } from "lucide-react";
-import type { Member } from "../../../data/membersData.ts";
-import type { Department } from "../../../data/departmentsData";
+import type { Department, Member } from "../../../types/api";
 
 type MembersTableProps = {
   members: Member[];
@@ -67,7 +66,7 @@ export default function MembersTable({
                 <tr key={member.id} className="hover:bg-gray-50">
                   <td className="px-5 py-4">
                     <p className="font-medium text-gray-800">
-                      {member.fullName}
+                      {member.full_name}
                     </p>
                     <p className="text-xs text-gray-400">ID: #{member.id}</p>
                   </td>
@@ -78,11 +77,11 @@ export default function MembersTable({
                   </td>
 
                   <td className="px-5 py-4 text-sm text-gray-600">
-                    {getDepartmentName(member.departmentId)}
+                    {getDepartmentName(member.department_id)}
                   </td>
 
                   <td className="px-5 py-4 text-sm text-gray-600">
-                    {member.joinedAt}
+                    {member.joined_at}
                   </td>
 
                   <td className="px-5 py-4">

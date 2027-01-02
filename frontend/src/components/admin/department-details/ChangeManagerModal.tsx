@@ -1,28 +1,23 @@
 import { useMemo, useState } from "react";
 import { Search, X } from "lucide-react";
 
-import type { Department } from "../../../data/departmentsData";
-import type { Member } from "../../../data/membersData";
-import { memberIsManager, type UserRecord } from "../../../data/usersData";
+import type { Department, Member } from "../../../types/api";
+import { errorMessage } from "../../../api/client";
 
 type Props = {
-  isOpen: boolean;
   department: Department;
   allMembers: Member[];
-  users: UserRecord[];
   newManagerId: string;
   onManagerChange: (id: string) => void;
   onClose: () => void;
-  onSave: () => void;
+  onSave: (password: string) => Promise<void>;
 };
 
 const MEMBERS_PER_PAGE = 5;
 
 export default function ChangeManagerModal({
-  isOpen,
   department,
   allMembers,
-  users,
   newManagerId,
   onManagerChange,
   onClose,
@@ -30,26 +25,43 @@ export default function ChangeManagerModal({
 }: Props) {
   const [search, setSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
-
-  const handleClose = () => {
-    setSearch("");
-    setCurrentPage(1);
-    onClose();
-  };
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const activeMembers = useMemo(() => {
     const term = search.trim().toLowerCase();
 
     return allMembers.filter(
       (member) =>
-        member.departmentId === department.id &&
+        member.department_id === department.id &&
         member.status === "active" &&
-        !memberIsManager(users, member.id) &&
-        `${member.fullName} ${member.email}`.toLowerCase().includes(term),
+        !member.is_manager &&
+        `${member.full_name} ${member.email}`.toLowerCase().includes(term),
     );
-  }, [allMembers, department.id, search, users]);
+  }, [allMembers, department.id, search]);
 
-  if (!isOpen) return null;
+  const selectedMember = activeMembers.find(
+    (member) => String(member.id) === newManagerId,
+  );
+  const needsPassword = selectedMember?.has_account === 0;
+
+  async function handleSave() {
+    if (needsPassword && password.length < 8) {
+      setError("Enter an initial password of at least 8 characters.");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+
+    try {
+      await onSave(needsPassword ? password : "");
+    } catch (err) {
+      setError(errorMessage(err));
+      setSaving(false);
+    }
+  }
 
   const totalPages = Math.max(
     1,
@@ -66,7 +78,7 @@ export default function ChangeManagerModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm"
-      onClick={handleClose}
+      onClick={onClose}
     >
       <section
         role="dialog"
@@ -91,7 +103,7 @@ export default function ChangeManagerModal({
 
           <button
             type="button"
-            onClick={handleClose}
+            onClick={onClose}
             aria-label="Close popup"
             className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
           >
@@ -159,14 +171,14 @@ export default function ChangeManagerModal({
                               )
                             }
                             onClick={(event) => event.stopPropagation()}
-                            aria-label={`Select ${member.fullName} as manager`}
+                            aria-label={`Select ${member.full_name} as manager`}
                             className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                           />
                         </td>
 
                         <td className="px-4 py-3">
                           <div className="font-semibold text-slate-800">
-                            {member.fullName}
+                            {member.full_name}
                           </div>
                           <div className="mt-0.5 text-xs text-slate-500">
                             {member.email}
@@ -246,11 +258,35 @@ export default function ChangeManagerModal({
           </div>
         </div>
 
+        {(needsPassword || error) && (
+          <div className="shrink-0 px-5 pb-4">
+            {needsPassword && (
+              <label className="block text-sm font-semibold text-slate-700">
+                Initial password for this manager *
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="At least 8 characters"
+                  className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-normal outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50"
+                />
+                <span className="mt-1 block text-xs font-normal text-slate-500">
+                  This member has no account yet. They will sign in with their
+                  email and this password.
+                </span>
+              </label>
+            )}
+            {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+          </div>
+        )}
+
         {/* Footer */}
         <div className="flex shrink-0 justify-end gap-3 border-t border-slate-100 bg-slate-50 px-5 py-3">
           <button
             type="button"
-            onClick={handleClose}
+            onClick={onClose}
             className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-100"
           >
             Cancel
@@ -258,13 +294,8 @@ export default function ChangeManagerModal({
 
           <button
             type="button"
-            onClick={onSave}
-            disabled={
-              !newManagerId ||
-              activeMembers.every(
-                (member) => String(member.id) !== newManagerId,
-              )
-            }
+            onClick={handleSave}
+            disabled={saving || !selectedMember}
             className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Save Changes

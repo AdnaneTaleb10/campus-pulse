@@ -1,5 +1,6 @@
 import { Eye } from "lucide-react";
-import type { MembershipApplication } from "../../../data/applicationsData";
+import type { MembershipApplication } from "../../../types/api";
+import { formatDbDate } from "../../../api/format";
 
 type Props = {
   applications: MembershipApplication[];
@@ -42,7 +43,7 @@ export default function ApplicationsTable({ applications, onView }: Props) {
               <tr key={application.id} className="transition hover:bg-gray-50">
                 <td className="px-6 py-4">
                   <p className="font-semibold text-gray-900">
-                    {application.fullName}
+                    {application.full_name}
                   </p>
                   <p className="mt-1 text-xs text-gray-500">
                     {application.email}
@@ -54,7 +55,7 @@ export default function ApplicationsTable({ applications, onView }: Props) {
                 </td>
 
                 <td className="px-6 py-4 text-gray-600">
-                  {new Date(application.submittedAt).toLocaleDateString()}
+                  {formatDbDate(application.submitted_at)}
                 </td>
 
                 <td className="px-6 py-4">

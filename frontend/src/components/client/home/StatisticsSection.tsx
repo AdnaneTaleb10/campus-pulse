@@ -1,36 +1,31 @@
 import { Building2, CalendarDays, Sparkles, Users } from "lucide-react";
-import { useEvents } from "../../../data/eventsData";
-import { initialMembers } from "../../../data/membersData";
-import { initialDepartments } from "../../../data/departmentsData";
-import { useLocalData } from "../../../data/localStore";
+import { useApi } from "../../../api/client";
+import type { Department, PublicEvent } from "../../../types/api";
 
 export default function StatisticsSection() {
-  const events = useEvents();
-  const [members] = useLocalData("members", initialMembers);
-  const [departments] = useLocalData("departments", initialDepartments);
+  const { data: events } = useApi<PublicEvent[]>("/events");
+  const { data: departments } = useApi<Department[]>("/departments");
+  const { data: totals } = useApi<{ activeMembers: number }>("/stats");
+
   const stats = [
     {
-      value: String(departments.length),
+      value: String(departments?.length ?? "–"),
       label: "Departments",
       icon: Building2,
     },
     {
-      value: String(
-        events.filter((event) => event.status !== "cancelled").length,
-      ),
+      value: String(events?.length ?? "–"),
       label: "Events",
       icon: CalendarDays,
     },
     {
-      value: String(
-        members.filter((member) => member.status === "active").length,
-      ),
+      value: String(totals?.activeMembers ?? "–"),
       label: "Active members",
       icon: Users,
     },
     {
       value: String(
-        events.filter((event) => event.status === "upcoming").length,
+        events?.filter((event) => event.status === "upcoming").length ?? "–",
       ),
       label: "Upcoming events",
       icon: Sparkles,

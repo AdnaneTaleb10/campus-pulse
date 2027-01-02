@@ -1,21 +1,21 @@
 import { CalendarDays, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import PublicEventCard from "../../components/client/c_events/PublicEventCard";
-import { useEvents } from "../../data/eventsData";
+import { useApi } from "../../api/client";
+import type { PublicEvent } from "../../types/api";
+import LoadState from "../../components/shared/LoadState";
 
 export default function Events() {
-  const events = useEvents();
+  const { data, error, reload } = useApi<PublicEvent[]>("/events");
   const [search, setSearch] = useState("");
 
   const visibleEvents = useMemo(() => {
-    return events.filter(
-      (event) =>
-        event.status !== "cancelled" &&
-        `${event.title} ${event.category} ${event.location}`
-          .toLowerCase()
-          .includes(search.toLowerCase()),
+    return (data ?? []).filter((event) =>
+      `${event.title} ${event.category} ${event.location}`
+        .toLowerCase()
+        .includes(search.toLowerCase()),
     );
-  }, [events, search]);
+  }, [data, search]);
 
   return (
     <main className="min-h-screen bg-gray-50 px-6 py-16">
@@ -48,7 +48,9 @@ export default function Events() {
         </div>
 
         <div className="mt-10">
-          {visibleEvents.length > 0 ? (
+          {!data ? (
+            <LoadState error={error} onRetry={reload} />
+          ) : visibleEvents.length > 0 ? (
             <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
               {visibleEvents.map((event) => (
                 <PublicEventCard key={event.id} event={event} />
