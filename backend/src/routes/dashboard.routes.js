@@ -27,7 +27,7 @@ router.get("/", (req, res) => {
     .get(...params).count;
 
   const applicationCount =
-    user.role === LEADER || user.role === HR
+    user.role === HR
       ? db
           .prepare(
             `

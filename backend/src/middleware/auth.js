@@ -16,12 +16,20 @@ function requireAuth(req, res, next) {
           u.department_id AS departmentId
         FROM users u
         JOIN roles r ON r.id = u.role_id
-        WHERE u.id = ? AND u.is_active = 1
+        JOIN members m ON m.id = u.member_id
+        WHERE u.id = ? AND u.is_active = 1 AND m.status = 'active'
       `,
       )
       .get(req.session.user.id);
 
   if (!user) {
+    // A deactivated account must not regain its old session if re-enabled.
+    if (req.session.user) {
+      return req.session.destroy(() =>
+        res.status(401).json({ message: "Authentication required." }),
+      );
+    }
+
     return res.status(401).json({ message: "Authentication required." });
   }
 

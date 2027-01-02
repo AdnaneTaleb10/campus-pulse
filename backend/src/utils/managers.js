@@ -1,9 +1,7 @@
-const bcrypt = require("bcryptjs");
 const db = require("../db/database");
 const { logActivity } = require("./activityLogger");
 const { MANAGER } = require("./helpers");
-
-const MIN_PASSWORD_LENGTH = 8;
+const { passwordProblem, hashPassword } = require("./passwords");
 
 class ManagerError extends Error {
   constructor(message, status = 400) {
@@ -75,13 +73,10 @@ const assignManager = db.transaction(
       throw new ManagerError("This member already manages a department.", 409);
     }
 
-    if (
-      !account &&
-      (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH)
-    ) {
-      throw new ManagerError(
-        `Enter an initial password of at least ${MIN_PASSWORD_LENGTH} characters for this manager.`,
-      );
+    const problem = !account && passwordProblem(password);
+
+    if (problem) {
+      throw new ManagerError(`Initial password: ${problem}`);
     }
 
     const { id: roleId } = db
@@ -89,7 +84,8 @@ const assignManager = db.transaction(
       .get(MANAGER);
 
     db.prepare(
-      "UPDATE users SET is_active = 0 WHERE department_id = ? AND role_id = ?",
+      // A replaced manager must not come back if their member is reactivated.
+      "UPDATE users SET is_active = 0, suspended_by_member = 0 WHERE department_id = ? AND role_id = ?",
     ).run(department.id, roleId);
 
     db.prepare("UPDATE members SET department_id = ? WHERE id = ?").run(
@@ -99,7 +95,7 @@ const assignManager = db.transaction(
 
     if (account) {
       db.prepare(
-        "UPDATE users SET department_id = ?, is_active = 1 WHERE id = ?",
+        "UPDATE users SET department_id = ?, is_active = 1, suspended_by_member = 0 WHERE id = ?",
       ).run(department.id, account.id);
     } else {
       db.prepare(
@@ -110,7 +106,7 @@ const assignManager = db.transaction(
     `,
       ).run(
         availableUsername(member.email),
-        bcrypt.hashSync(password, 12),
+        hashPassword(password),
         roleId,
         member.id,
         department.id,

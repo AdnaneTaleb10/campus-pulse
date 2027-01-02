@@ -6,8 +6,12 @@ const {
   departmentExists,
   validDepartmentId,
 } = require("../utils/helpers");
+const { createLimiter, tooMany } = require("../utils/rateLimit");
 
 const router = express.Router();
+
+// Generous, since a whole campus can share one address.
+const submissions = createLimiter({ limit: 20, windowMs: 60 * 60 * 1000 });
 
 // Get public events
 router.get("/events", (req, res) => {
@@ -137,6 +141,10 @@ router.post("/applications", (req, res) => {
       409,
     );
   }
+
+  const wait = submissions.retryAfter(req.ip);
+  if (wait) return tooMany(res, wait, "applications from this network");
+  submissions.hit(req.ip);
 
   const id = db.transaction(() => {
     const result = db
