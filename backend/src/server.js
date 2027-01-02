@@ -2,36 +2,58 @@ require("dotenv").config();
 
 const express = require("express");
 const session = require("express-session");
-const apiRouter = require("./routes/api");
+
+const authRoutes = require("./routes/auth.routes");
+const publicRoutes = require("./routes/public.routes");
+const dashboardRoutes = require("./routes/dashboard.routes");
+const departmentRoutes = require("./routes/departments.routes");
+const memberRoutes = require("./routes/members.routes");
+const eventRoutes = require("./routes/events.routes");
+const applicationRoutes = require("./routes/applications.routes");
+
+const { requireAuth } = require("./middleware/auth");
 
 const app = express();
-const PORT = process.env.PORT || 3000;
 
-if (!process.env.SESSION_SECRET) {
-  throw new Error("SESSION_SECRET is missing from .env");
-}
+// Middleware
+app.use(express.json());
 
-app.use(express.json({ limit: "1mb" }));
+app.use(
+  session({
+    name: "campuspulse.sid",
+    secret: process.env.SESSION_SECRET || "development-secret",
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+    },
+  }),
+);
 
-app.use(session({
-  name: "campuspulse.sid",
-  secret: process.env.SESSION_SECRET,
-  resave: false,
-  saveUninitialized: false,
-  cookie: {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    maxAge: 1000 * 60 * 60 * 8
-  }
-}));
-
+// Health check
 app.get("/api/health", (req, res) => {
-  res.json({ status: "ok", message: "CampusPulse API is running" });
+  res.json({ message: "API is running." });
 });
 
-app.use("/api", apiRouter);
+// Authentication
+app.use("/api/auth", authRoutes);
+
+// Public routes
+app.use("/api", publicRoutes);
+
+// Protected admin routes
+app.use("/api/admin", requireAuth);
+app.use("/api/admin/dashboard", dashboardRoutes);
+app.use("/api/admin/departments", departmentRoutes);
+app.use("/api/admin/members", memberRoutes);
+app.use("/api/admin/events", eventRoutes);
+app.use("/api/admin/applications", applicationRoutes);
+
+// Start server
+const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, () => {
-  console.log(`CampusPulse API running at http://localhost:${PORT}`);
+  console.log(`Server running on port ${PORT}`);
 });

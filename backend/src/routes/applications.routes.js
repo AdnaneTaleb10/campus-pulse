@@ -1,0 +1,117 @@
+const express = require("express");
+const db = require("../db/database");
+const { allowRoles } = require("../middleware/auth");
+const { LEADER, HR, currentUser, error } = require("../utils/helpers");
+
+const router = express.Router();
+
+// Get all applications
+router.get("/", allowRoles(LEADER, HR), (req, res) => {
+  const applications = db
+    .prepare(
+      `
+      SELECT a.*, d.name AS department_name
+      FROM applications a
+      LEFT JOIN departments d ON d.id = a.department_id
+      ORDER BY a.submitted_at DESC
+    `,
+    )
+    .all();
+
+  res.json(applications);
+});
+
+// Accept or reject an application
+router.patch("/:id/status", allowRoles(LEADER, HR), (req, res) => {
+  const { status } = req.body ?? {};
+
+  if (!["accepted", "rejected"].includes(status)) {
+    return error(res, "Status must be accepted or rejected.");
+  }
+
+  const reviewApplication = db.transaction(() => {
+    const application = db
+      .prepare(
+        `
+        SELECT *
+        FROM applications
+        WHERE id = ? AND status = 'pending'
+      `,
+      )
+      .get(req.params.id);
+
+    if (!application) {
+      return { found: false };
+    }
+
+    let memberId = null;
+
+    if (status === "accepted") {
+      const existingMember = db
+        .prepare("SELECT id FROM members WHERE email = ?")
+        .get(application.email);
+
+      if (existingMember) {
+        throw new Error("A member with this email already exists.");
+      }
+
+      const member = db
+        .prepare(
+          `
+          INSERT INTO members (
+            full_name,
+            email,
+            phone,
+            department_id
+          )
+          VALUES (?, ?, ?, ?)
+        `,
+        )
+        .run(
+          application.full_name,
+          application.email,
+          application.phone,
+          application.department_id,
+        );
+
+      memberId = Number(member.lastInsertRowid);
+    }
+
+    db.prepare(
+      `
+      UPDATE applications
+      SET status = ?,
+          reviewed_by = ?,
+          reviewed_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `,
+    ).run(status, currentUser(req).id, req.params.id);
+
+    return { found: true, memberId };
+  });
+
+  try {
+    const result = reviewApplication();
+
+    if (!result.found) {
+      return error(res, "Pending application not found.", 404);
+    }
+
+    res.json({
+      message: `Application ${status}.`,
+      ...(result.memberId !== null ? { memberId: result.memberId } : {}),
+    });
+  } catch (err) {
+    if (
+      err.message.includes("UNIQUE constraint failed") ||
+      err.message === "A member with this email already exists."
+    ) {
+      return error(res, "A member with this email already exists.", 409);
+    }
+
+    console.error(err);
+    return error(res, "Could not review application.", 500);
+  }
+});
+
+module.exports = router;

@@ -1,0 +1,112 @@
+const express = require("express");
+const db = require("../db/database");
+const { allowRoles } = require("../middleware/auth");
+const {
+  LEADER,
+  HR,
+  currentUser,
+  isManager,
+  error,
+} = require("../utils/helpers");
+
+const router = express.Router();
+
+// Get departments
+router.get("/", (req, res) => {
+  if (isManager(req)) {
+    const department = db
+      .prepare("SELECT * FROM departments WHERE id = ?")
+      .get(currentUser(req).departmentId);
+
+    return res.json(department ? [department] : []);
+  }
+
+  const departments = db
+    .prepare("SELECT * FROM departments ORDER BY name")
+    .all();
+
+  res.json(departments);
+});
+
+// Create department
+router.post("/", allowRoles(LEADER, HR), (req, res) => {
+  const { name, description } = req.body ?? {};
+
+  if (typeof name !== "string" || !name.trim()) {
+    return error(res, "Department name is required.");
+  }
+
+  try {
+    const result = db
+      .prepare("INSERT INTO departments (name, description) VALUES (?, ?)")
+      .run(name.trim(), description || null);
+
+    res
+      .status(201)
+      .json(
+        db
+          .prepare("SELECT * FROM departments WHERE id = ?")
+          .get(result.lastInsertRowid),
+      );
+  } catch (err) {
+    if (err.code === "SQLITE_CONSTRAINT_UNIQUE") {
+      return error(res, "Department already exists.", 409);
+    }
+
+    throw err;
+  }
+});
+
+// Update department
+router.put("/:id", allowRoles(LEADER, HR), (req, res) => {
+  const { name, description } = req.body ?? {};
+
+  if (typeof name !== "string" || !name.trim()) {
+    return error(res, "Department name is required.");
+  }
+
+  try {
+    const result = db
+      .prepare(
+        `
+        UPDATE departments
+        SET name = ?, description = ?
+        WHERE id = ?
+      `,
+      )
+      .run(name.trim(), description || null, req.params.id);
+
+    if (!result.changes) {
+      return error(res, "Department not found.", 404);
+    }
+
+    res.json(
+      db.prepare("SELECT * FROM departments WHERE id = ?").get(req.params.id),
+    );
+  } catch (err) {
+    if (err.code === "SQLITE_CONSTRAINT_UNIQUE") {
+      return error(res, "Department already exists.", 409);
+    }
+
+    throw err;
+  }
+});
+
+// Delete department
+router.delete("/:id", allowRoles(LEADER, HR), (req, res) => {
+  try {
+    const result = db
+      .prepare("DELETE FROM departments WHERE id = ?")
+      .run(req.params.id);
+
+    if (!result.changes) {
+      return error(res, "Department not found.", 404);
+    }
+
+    res.json({ message: "Department deleted." });
+  } catch {
+    return error(res, "Cannot delete a department that is in use.", 409);
+  }
+});
+
+module.exports = router;

@@ -1,0 +1,222 @@
+const express = require("express");
+const db = require("../db/database");
+const { allowRoles } = require("../middleware/auth");
+
+const {
+  LEADER,
+  MANAGER,
+  EVENT_CATEGORIES,
+  EVENT_STATUSES,
+  currentUser,
+  isManager,
+  canManageDepartment,
+  departmentScope,
+  error,
+  getEvent,
+  departmentExists,
+  validDepartmentId,
+  validEventCapacity,
+} = require("../utils/helpers");
+
+const router = express.Router();
+
+// Get events
+router.get("/", (req, res) => {
+  const scope = departmentScope(req, "e.department_id");
+
+  const events = db
+    .prepare(
+      `
+      SELECT e.*, d.name AS department_name
+      FROM events e
+      LEFT JOIN departments d ON d.id = e.department_id
+      ${scope.sql}
+      ORDER BY e.event_date DESC
+    `,
+    )
+    .all(...scope.params);
+
+  res.json(events);
+});
+
+// Create event: Club Leader and Department Manager
+router.post("/", allowRoles(LEADER, MANAGER), (req, res) => {
+  const {
+    title,
+    description,
+    category = "Frontend",
+    event_date,
+    location,
+    capacity,
+    status = "upcoming",
+    department_id,
+  } = req.body ?? {};
+
+  if (
+    typeof title !== "string" ||
+    !title.trim() ||
+    typeof event_date !== "string" ||
+    !event_date.trim()
+  ) {
+    return error(res, "Event title and date are required.");
+  }
+
+  if (!EVENT_CATEGORIES.includes(category)) {
+    return error(res, "Invalid event category.");
+  }
+
+  if (!EVENT_STATUSES.includes(status)) {
+    return error(res, "Invalid event status.");
+  }
+
+  if (!validEventCapacity(capacity)) {
+    return error(res, "Capacity must be a positive integer.");
+  }
+
+  let departmentId = department_id ?? null;
+
+  if (isManager(req)) {
+    departmentId = currentUser(req).departmentId;
+
+    if (!departmentId) {
+      return error(res, "Your account is not assigned to a department.", 403);
+    }
+  }
+
+  if (
+    departmentId !== null &&
+    (!validDepartmentId(departmentId) || !departmentExists(departmentId))
+  ) {
+    return error(res, "Department not found.", 404);
+  }
+
+  const result = db
+    .prepare(
+      `
+      INSERT INTO events
+        (title, description, category, event_date, location,
+         capacity, status, department_id, created_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `,
+    )
+    .run(
+      title.trim(),
+      description || null,
+      category,
+      event_date,
+      location || null,
+      capacity ?? null,
+      status,
+      departmentId,
+      currentUser(req).id,
+    );
+
+  res.status(201).json(getEvent(result.lastInsertRowid));
+});
+
+// Update event: Club Leader and Department Manager
+router.put("/:id", allowRoles(LEADER, MANAGER), (req, res) => {
+  const existing = getEvent(req.params.id);
+
+  if (!existing) {
+    return error(res, "Event not found.", 404);
+  }
+
+  if (!canManageDepartment(req, existing.department_id)) {
+    return error(res, "Access denied.", 403);
+  }
+
+  const body = req.body ?? {};
+
+  const title = body.title ?? existing.title;
+  const description = body.description ?? existing.description;
+  const category = body.category ?? existing.category;
+  const eventDate = body.event_date ?? existing.event_date;
+  const location = body.location ?? existing.location;
+  const capacity = body.capacity ?? existing.capacity;
+  const status = body.status ?? existing.status;
+
+  const departmentId =
+    body.department_id === undefined
+      ? existing.department_id
+      : body.department_id;
+
+  if (typeof title !== "string" || !title.trim()) {
+    return error(res, "Event title is required.");
+  }
+
+  if (typeof eventDate !== "string" || !eventDate.trim()) {
+    return error(res, "Event date is required.");
+  }
+
+  if (!EVENT_CATEGORIES.includes(category)) {
+    return error(res, "Invalid event category.");
+  }
+
+  if (!EVENT_STATUSES.includes(status)) {
+    return error(res, "Invalid event status.");
+  }
+
+  if (!validEventCapacity(capacity)) {
+    return error(res, "Capacity must be a positive integer.");
+  }
+
+  if (isManager(req)) {
+    if (departmentId === null || !canManageDepartment(req, departmentId)) {
+      return error(res, "You can only manage events in your department.", 403);
+    }
+  }
+
+  if (
+    departmentId !== null &&
+    (!validDepartmentId(departmentId) || !departmentExists(departmentId))
+  ) {
+    return error(res, "Department not found.", 404);
+  }
+
+  db.prepare(
+    `
+    UPDATE events
+    SET title = ?,
+        description = ?,
+        category = ?,
+        event_date = ?,
+        location = ?,
+        capacity = ?,
+        status = ?,
+        department_id = ?
+    WHERE id = ?
+  `,
+  ).run(
+    title.trim(),
+    description || null,
+    category,
+    eventDate,
+    location || null,
+    capacity ?? null,
+    status,
+    departmentId,
+    req.params.id,
+  );
+
+  res.json(getEvent(req.params.id));
+});
+
+// Delete event: Club Leader and Department Manager
+router.delete("/:id", allowRoles(LEADER, MANAGER), (req, res) => {
+  const event = getEvent(req.params.id);
+
+  if (!event) {
+    return error(res, "Event not found.", 404);
+  }
+
+  if (!canManageDepartment(req, event.department_id)) {
+    return error(res, "Access denied.", 403);
+  }
+
+  db.prepare("DELETE FROM events WHERE id = ?").run(req.params.id);
+
+  res.json({ message: "Event deleted." });
+});
+
+module.exports = router;

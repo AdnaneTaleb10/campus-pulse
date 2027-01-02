@@ -1,0 +1,103 @@
+const express = require("express");
+const db = require("../db/database");
+const {
+  error,
+  departmentExists,
+  validDepartmentId,
+} = require("../utils/helpers");
+
+const router = express.Router();
+
+// Get public events
+router.get("/events", (req, res) => {
+  const events = db
+    .prepare(
+      `
+      SELECT e.*, d.name AS department_name
+      FROM events e
+      LEFT JOIN departments d ON d.id = e.department_id
+      WHERE e.status != 'cancelled'
+      ORDER BY e.event_date ASC
+    `,
+    )
+    .all();
+
+  res.json(events);
+});
+
+// Get a public event
+router.get("/events/:id", (req, res) => {
+  const event = db
+    .prepare(
+      `
+      SELECT e.*, d.name AS department_name
+      FROM events e
+      LEFT JOIN departments d ON d.id = e.department_id
+      WHERE e.id = ? AND e.status != 'cancelled'
+    `,
+    )
+    .get(req.params.id);
+
+  if (!event) {
+    return error(res, "Event not found.", 404);
+  }
+
+  res.json(event);
+});
+
+// Get public departments
+router.get("/departments", (req, res) => {
+  const departments = db
+    .prepare("SELECT id, name, description FROM departments ORDER BY name")
+    .all();
+
+  res.json(departments);
+});
+
+// Submit an application
+router.post("/applications", (req, res) => {
+  const { full_name, email, phone, department_id, answers } = req.body ?? {};
+
+  if (
+    typeof full_name !== "string" ||
+    !full_name.trim() ||
+    typeof email !== "string" ||
+    !email.trim() ||
+    !validDepartmentId(department_id)
+  ) {
+    return error(res, "Name, valid email and department are required.");
+  }
+
+  const normalizedEmail = email.trim().toLowerCase();
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    return error(res, "Please provide a valid email address.");
+  }
+
+  if (!departmentExists(department_id)) {
+    return error(res, "Department not found.", 404);
+  }
+
+  const result = db
+    .prepare(
+      `
+      INSERT INTO applications
+        (full_name, email, phone, department_id, answers)
+      VALUES (?, ?, ?, ?, ?)
+    `,
+    )
+    .run(
+      full_name.trim(),
+      normalizedEmail,
+      phone || null,
+      Number(department_id),
+      answers ? JSON.stringify(answers) : null,
+    );
+
+  res.status(201).json({
+    message: "Application submitted successfully.",
+    id: result.lastInsertRowid,
+  });
+});
+
+module.exports = router;
