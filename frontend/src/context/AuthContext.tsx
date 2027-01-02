@@ -5,6 +5,14 @@ import { UNAUTHORIZED } from "../api/client";
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AdminUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+
+  const retry = () => {
+    setError("");
+    setLoading(true);
+    setAttempt((current) => current + 1);
+  };
 
   useEffect(() => {
     async function checkSession() {
@@ -13,22 +21,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           credentials: "include",
         });
 
-        if (!response.ok) {
+        // Only a 401 means there is no valid session.
+        if (response.status === 401) {
           setUser(null);
           return;
         }
 
+        if (!response.ok) throw new Error();
+
         const data = await response.json();
         setUser(data.user);
       } catch {
-        setUser(null);
+        setError("Could not reach the server.");
       } finally {
         setLoading(false);
       }
     }
 
     checkSession();
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
     const endSession = () => setUser(null);
@@ -38,7 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, setUser }}>
+    <AuthContext.Provider value={{ user, loading, error, retry, setUser }}>
       {children}
     </AuthContext.Provider>
   );

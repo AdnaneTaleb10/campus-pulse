@@ -11,6 +11,9 @@ export type AdminUser = {
 export type AuthContextType = {
   user: AdminUser | null;
   loading: boolean;
+  /** Set when the session couldn't be checked, which is not being signed out. */
+  error: string;
+  retry: () => void;
   setUser: (user: AdminUser | null) => void;
 };
 
