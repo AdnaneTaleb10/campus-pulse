@@ -1,76 +1,102 @@
-import { CalendarDays, Search } from "lucide-react";
 import { useMemo, useState } from "react";
+import lecture from "../../assets/images/site/lecture.webp";
 import PublicEventCard from "../../components/client/c_events/PublicEventCard";
-import { useApi } from "../../api/client";
-import type { PublicEvent } from "../../types/api";
+import PublicEventFilters from "../../components/client/c_events/PublicEventFilters";
+import PageHero from "../../components/client/PageHero";
 import LoadState from "../../components/shared/LoadState";
+import { useApi } from "../../api/client";
+import { isCurrentEvent } from "../../api/format";
+import type { PublicEvent } from "../../types/api";
 
 export default function Events() {
   const { data, error, reload } = useApi<PublicEvent[]>("/events");
   const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("all");
+  const [period, setPeriod] = useState("all");
 
-  const visibleEvents = useMemo(() => {
-    return (data ?? []).filter((event) =>
-      `${event.title} ${event.category} ${event.location}`
-        .toLowerCase()
-        .includes(search.toLowerCase()),
+  const groups = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    const matching = (data ?? []).filter(
+      (event) =>
+        (category === "all" || event.category === category) &&
+        `${event.title} ${event.category} ${event.department_name ?? ""} ${event.location ?? ""}`
+          .toLowerCase()
+          .includes(term),
     );
-  }, [data, search]);
+    const byDate = (a: PublicEvent, b: PublicEvent) =>
+      a.event_date.localeCompare(b.event_date);
+
+    return [
+      {
+        key: "current",
+        title: "Coming up",
+        events: matching.filter(isCurrentEvent).sort(byDate),
+      },
+      {
+        key: "past",
+        title: "Past events",
+        events: matching
+          .filter((event) => !isCurrentEvent(event))
+          .sort((a, b) => byDate(b, a)),
+      },
+    ].filter(
+      (group) =>
+        group.events.length > 0 && (period === "all" || period === group.key),
+    );
+  }, [data, search, category, period]);
 
   return (
-    <main className="min-h-screen bg-gray-50 px-6 py-16">
-      <div className="mx-auto max-w-7xl">
-        <div className="text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-100 text-indigo-600">
-            <CalendarDays size={28} />
-          </div>
+    <>
+      <title>Events | CampusPulse</title>
+      <PageHero image={lecture} title="Events">
+        <p className="mt-4 max-w-2xl text-lg leading-8 text-indigo-100">
+          Workshops, talks, competitions and projects from every department.
+          Choose one that makes you curious.
+        </p>
+      </PageHero>
 
-          <h1 className="mt-5 text-4xl font-bold text-gray-900">Club Events</h1>
+      <section className="bg-indigo-50/60 py-10 sm:py-14">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <PublicEventFilters
+            search={search}
+            category={category}
+            period={period}
+            onSearchChange={setSearch}
+            onCategoryChange={setCategory}
+            onPeriodChange={setPeriod}
+          />
 
-          <p className="mx-auto mt-3 max-w-2xl text-gray-500">
-            Discover the latest workshops, conferences and activities organized
-            by our scientific club.
-          </p>
-        </div>
-
-        <div className="mx-auto mt-10 max-w-xl">
-          <div className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
-            <Search size={20} className="text-gray-400" />
-
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search events..."
-              className="w-full bg-transparent text-sm outline-none"
-            />
-          </div>
-        </div>
-
-        <div className="mt-10">
           {!data ? (
             <LoadState error={error} onRetry={reload} />
-          ) : visibleEvents.length > 0 ? (
-            <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
-              {visibleEvents.map((event) => (
-                <PublicEventCard key={event.id} event={event} />
-              ))}
-            </div>
+          ) : groups.length > 0 ? (
+            groups.map((group) => (
+              <div key={group.key} className="mt-10">
+                <h2 className="font-display mb-5 text-2xl font-bold text-dark">
+                  {group.title}
+                </h2>
+                <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                  {group.events.map((event) => (
+                    <PublicEventCard key={event.id} event={event} />
+                  ))}
+                </div>
+              </div>
+            ))
           ) : (
-            <div className="rounded-2xl border border-dashed border-gray-300 bg-white py-16 text-center">
-              <CalendarDays size={40} className="mx-auto text-gray-300" />
-
-              <h2 className="mt-4 text-lg font-semibold text-gray-700">
-                No events found
+            <div className="mt-10 rounded-xl bg-white p-10 text-center">
+              <h2 className="text-lg font-semibold text-dark">
+                {data.length === 0
+                  ? "No events have been announced yet"
+                  : "No events match these filters"}
               </h2>
-
-              <p className="mt-2 text-sm text-gray-500">
-                There are currently no published events matching your search.
+              <p className="mt-2 text-slate-600">
+                {data.length === 0
+                  ? "They appear here as soon as a department publishes one."
+                  : "Try another word, category or period."}
               </p>
             </div>
           )}
         </div>
-      </div>
-    </main>
+      </section>
+    </>
   );
 }

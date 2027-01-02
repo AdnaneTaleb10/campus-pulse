@@ -1,61 +1,81 @@
 import { Link } from "react-router-dom";
 import logo from "../assets/images/icon.png";
 
+// Set VITE_CONTACT_EMAIL in frontend/.env to show an address.
+const contactEmail = (
+  import.meta.env.VITE_CONTACT_EMAIL as string | undefined
+)?.trim();
+
+const links = [
+  { label: "About the club", path: "/#about" },
+  { label: "Departments", path: "/#departments" },
+  { label: "Events", path: "/events" },
+  { label: "Join the club", path: "/apply" },
+];
+
 function Footer() {
   return (
-    <footer className="bg-dark py-12 text-white">
+    <footer className="blueprint bg-dark py-12 text-indigo-200">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid gap-8 md:grid-cols-3">
+        <div className="grid gap-10 md:grid-cols-[1.6fr_1fr_1fr]">
           <div>
-            <Link to="/" className="mb-4 flex items-center gap-2">
-              <div className="flex h-9 w-10 items-center justify-center rounded-lg bg-gradient-to-r from-primary to-secondary">
-                <img src={logo} alt="CampusPulse logo" />
-              </div>
-              <span className="text-xl font-bold">CampusPulse</span>
+            <Link to="/" className="inline-flex items-center gap-2 text-white">
+              <img src={logo} alt="" className="h-9 w-10 object-contain" />
+              <span className="font-display text-xl font-bold">
+                CampusPulse
+              </span>
             </Link>
-
-            <p className="text-gray-400">
-              Discover events, develop your skills, and connect with our
-              university club community.
+            <p className="mt-4 max-w-sm leading-7">
+              The university's scientific club: students learning programming,
+              engineering and research by practising them together.
             </p>
           </div>
 
-          <div>
-            <h4 className="mb-4 font-semibold">Quick Links</h4>
-            <ul className="space-y-2 text-gray-400">
-              <li>
-                <Link to="/" className="transition hover:text-white">
-                  Home
-                </Link>
-              </li>
-              <li>
-                <Link to="/events" className="transition hover:text-white">
-                  Events
-                </Link>
-              </li>
-              <li>
-                <Link to="/apply" className="transition hover:text-white">
-                  Join Our Club
-                </Link>
-              </li>
+          <nav aria-label="Footer">
+            <h2 className="font-semibold text-white">Explore</h2>
+            <ul className="mt-4 space-y-2.5">
+              {links.map((link) => (
+                <li key={link.path}>
+                  <Link to={link.path} className="hover:text-white">
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
             </ul>
-          </div>
+          </nav>
 
           <div>
-            <h4 className="mb-4 font-semibold">Administration</h4>
-            <ul className="space-y-2 text-gray-400">
+            <h2 className="font-semibold text-white">Contact</h2>
+            <ul className="mt-4 space-y-2.5">
+              {contactEmail && (
+                <li>
+                  <a
+                    href={`mailto:${contactEmail}`}
+                    className="break-all hover:text-white"
+                  >
+                    {contactEmail}
+                  </a>
+                </li>
+              )}
+              <li className="max-w-56 leading-7">
+                To reach the team, send an{" "}
+                <Link to="/apply" className="underline hover:text-white">
+                  application
+                </Link>{" "}
+                or come to an event.
+              </li>
               <li>
-                <Link to="/admin/login" className="transition hover:text-white">
-                  Staff Sign In
+                <Link to="/admin/login" className="hover:text-white">
+                  Staff sign in
                 </Link>
               </li>
             </ul>
           </div>
         </div>
 
-        <div className="mt-10 border-t border-gray-700 pt-8 text-center text-gray-400">
-          <p>© {new Date().getFullYear()} CampusPulse. All rights reserved.</p>
-        </div>
+        <p className="mt-10 border-t border-white/15 pt-6 text-sm">
+          © {new Date().getFullYear()} CampusPulse
+        </p>
       </div>
     </footer>
   );

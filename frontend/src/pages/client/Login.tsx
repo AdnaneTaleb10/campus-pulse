@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/auth";
+import AuthCard from "../../components/client/AuthCard";
+import { authButton, authInput } from "../../components/client/authStyles";
 
 function Login() {
   const navigate = useNavigate();
@@ -54,89 +56,63 @@ function Login() {
     }
   }
 
-  const inputStyles =
-    "w-full rounded-lg border border-gray-300 px-4 py-3 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20";
-
   return (
-    <section className="min-h-screen bg-gray-50 px-4 py-16 font-mono sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-md">
-        <div className="mb-10 text-center">
-          <h1 className="mb-4 text-3xl font-bold text-dark md:text-4xl">
-            Staff Sign In
-          </h1>
+    <AuthCard
+      title="Staff sign in"
+      intro="For the club leader, HR and department managers."
+      footer={
+        <Link to="/" className="font-medium text-primary hover:underline">
+          Back to the website
+        </Link>
+      }
+    >
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <label className="block font-medium text-slate-700">
+          Email
+          <input
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            className={authInput}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </label>
 
-          <p className="text-gray-600">
-            Sign in to access the club management system.
+        <label className="block font-medium text-slate-700">
+          Password
+          <input
+            id="password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            className={authInput}
+          />
+        </label>
+
+        {error && (
+          <p
+            role="alert"
+            className="rounded-lg bg-red-50 p-3 text-sm text-red-700"
+          >
+            {error}
           </p>
-        </div>
+        )}
 
-        <div className="rounded-2xl bg-white p-6 shadow-lg md:p-10">
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <div>
-              <label
-                htmlFor="email"
-                className="mb-2 block font-medium text-gray-700"
-              >
-                Email
-              </label>
-
-              <input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                className={inputStyles}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="Enter your email"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="password"
-                className="mb-2 block font-medium text-gray-700"
-              >
-                Password
-              </label>
-
-              <input
-                id="password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                className={inputStyles}
-                placeholder="Enter your password"
-              />
-            </div>
-
-            {error && (
-              <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
-                {error}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={submitting || loading}
-              className="w-full rounded-lg bg-primary px-6 py-3 font-semibold text-white transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {submitting ? "Signing in..." : "Sign In"}
-            </button>
-          </form>
-
-          <div className="mt-6 text-center">
-            <Link to="/" className="text-sm text-primary hover:underline">
-              Back to Website
-            </Link>
-          </div>
-        </div>
-      </div>
-    </section>
+        <button
+          type="submit"
+          disabled={submitting || loading}
+          className={authButton}
+        >
+          {submitting ? "Signing in..." : "Sign in"}
+        </button>
+      </form>
+    </AuthCard>
   );
 }
 
