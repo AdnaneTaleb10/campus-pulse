@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS users (
     member_id INTEGER UNIQUE,
     department_id INTEGER,
     is_active INTEGER NOT NULL DEFAULT 1,
+    suspended_by_member INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (role_id) REFERENCES roles(id),
     FOREIGN KEY (member_id) REFERENCES members(id),
