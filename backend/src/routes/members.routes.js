@@ -12,6 +12,7 @@ const {
   canManageDepartment,
   departmentScope,
   error,
+  MEMBER_SELECT,
   getMember,
   departmentExists,
   validDepartmentId,
@@ -24,15 +25,7 @@ router.get("/", (req, res) => {
   const scope = departmentScope(req, "m.department_id");
 
   const members = db
-    .prepare(
-      `
-      SELECT m.*, d.name AS department_name
-      FROM members m
-      LEFT JOIN departments d ON d.id = m.department_id
-      ${scope.sql}
-      ORDER BY m.full_name
-    `,
-    )
+    .prepare(`${MEMBER_SELECT} ${scope.sql} ORDER BY m.full_name`)
     .all(...scope.params);
 
   res.json(members);

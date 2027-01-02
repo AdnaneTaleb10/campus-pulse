@@ -57,4 +57,54 @@ db.exec(`
   );
 `);
 
+// The one-manager-per-department triggers must ignore deactivated accounts,
+// otherwise a manager can never be replaced.
+const outdatedTriggers = db
+  .prepare(
+    `
+    SELECT COUNT(*) AS count
+    FROM sqlite_master
+    WHERE type = 'trigger'
+      AND name LIKE 'one_manager_per_department_%'
+      AND sql NOT LIKE '%is_active%'
+  `,
+  )
+  .get().count;
+
+if (outdatedTriggers) {
+  const managerTrigger = (name, event, excludeSelf) => `
+    DROP TRIGGER IF EXISTS ${name};
+
+    CREATE TRIGGER ${name}
+    BEFORE ${event} ON users
+    WHEN (SELECT name FROM roles WHERE id = NEW.role_id) = 'Department Manager'
+    BEGIN
+      SELECT CASE
+        WHEN NEW.department_id IS NULL
+        THEN RAISE(ABORT, 'Manager must belong to a department.')
+        WHEN NEW.is_active = 1 AND EXISTS (
+          SELECT 1 FROM users u
+          JOIN roles r ON r.id = u.role_id
+          WHERE r.name = 'Department Manager'
+            AND u.department_id = NEW.department_id
+            AND u.is_active = 1
+            ${excludeSelf}
+        )
+        THEN RAISE(ABORT, 'Department already has a manager.')
+      END;
+    END;
+  `;
+
+  db.transaction(() => {
+    db.exec(
+      managerTrigger("one_manager_per_department_insert", "INSERT", "") +
+        managerTrigger(
+          "one_manager_per_department_update",
+          "UPDATE OF role_id, department_id, is_active",
+          "AND u.id != OLD.id",
+        ),
+    );
+  })();
+}
+
 module.exports = db;

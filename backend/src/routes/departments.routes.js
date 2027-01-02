@@ -10,29 +10,42 @@ const {
   isManager,
   error,
 } = require("../utils/helpers");
+const { assignManager, ManagerError } = require("../utils/managers");
 
 const router = express.Router();
+
+const DEPARTMENT_SELECT = `
+  SELECT
+    d.*,
+    m.id AS manager_member_id,
+    m.full_name AS manager_name
+  FROM departments d
+  LEFT JOIN users u
+    ON u.department_id = d.id
+    AND u.is_active = 1
+    AND u.role_id = (SELECT id FROM roles WHERE name = 'Department Manager')
+  LEFT JOIN members m ON m.id = u.member_id
+`;
+
+function getDepartment(id) {
+  return db.prepare(`${DEPARTMENT_SELECT} WHERE d.id = ?`).get(id);
+}
 
 // Get departments
 router.get("/", (req, res) => {
   if (isManager(req)) {
-    const department = db
-      .prepare("SELECT * FROM departments WHERE id = ?")
-      .get(currentUser(req).departmentId);
+    const department = getDepartment(currentUser(req).departmentId);
 
     return res.json(department ? [department] : []);
   }
 
-  const departments = db
-    .prepare("SELECT * FROM departments ORDER BY name")
-    .all();
-
-  res.json(departments);
+  res.json(db.prepare(`${DEPARTMENT_SELECT} ORDER BY d.name`).all());
 });
 
 // Create department
 router.post("/", allowRoles(LEADER, HR), (req, res) => {
-  const { name, description } = req.body ?? {};
+  const { name, description, manager_member_id, manager_password } =
+    req.body ?? {};
 
   if (typeof name !== "string" || !name.trim()) {
     return error(res, "Department name is required.");
@@ -53,17 +66,21 @@ router.post("/", allowRoles(LEADER, HR), (req, res) => {
         departmentId: id,
       });
 
+      if (manager_member_id) {
+        assignManager(req, id, manager_member_id, manager_password);
+      }
+
       return id;
     })();
 
-    res
-      .status(201)
-      .json(
-        db.prepare("SELECT * FROM departments WHERE id = ?").get(departmentId),
-      );
+    res.status(201).json(getDepartment(departmentId));
   } catch (err) {
     if (err.code === "SQLITE_CONSTRAINT_UNIQUE") {
       return error(res, "Department already exists.", 409);
+    }
+
+    if (err instanceof ManagerError) {
+      return error(res, err.message, err.status);
     }
 
     throw err;
@@ -72,7 +89,8 @@ router.post("/", allowRoles(LEADER, HR), (req, res) => {
 
 // Update department
 router.put("/:id", allowRoles(LEADER, HR), (req, res) => {
-  const { name, description } = req.body ?? {};
+  const { name, description, manager_member_id, manager_password } =
+    req.body ?? {};
 
   if (typeof name !== "string" || !name.trim()) {
     return error(res, "Department name is required.");
@@ -97,6 +115,15 @@ router.put("/:id", allowRoles(LEADER, HR), (req, res) => {
           description: `Updated the department ${name.trim()}.`,
           departmentId: Number(req.params.id),
         });
+
+        if (manager_member_id) {
+          assignManager(
+            req,
+            Number(req.params.id),
+            manager_member_id,
+            manager_password,
+          );
+        }
       }
 
       return result.changes > 0;
@@ -106,12 +133,34 @@ router.put("/:id", allowRoles(LEADER, HR), (req, res) => {
       return error(res, "Department not found.", 404);
     }
 
-    res.json(
-      db.prepare("SELECT * FROM departments WHERE id = ?").get(req.params.id),
-    );
+    res.json(getDepartment(req.params.id));
   } catch (err) {
     if (err.code === "SQLITE_CONSTRAINT_UNIQUE") {
       return error(res, "Department already exists.", 409);
+    }
+
+    if (err instanceof ManagerError) {
+      return error(res, err.message, err.status);
+    }
+
+    throw err;
+  }
+});
+
+// Assign or replace the department manager
+router.put("/:id/manager", allowRoles(LEADER, HR), (req, res) => {
+  const { member_id, password } = req.body ?? {};
+
+  if (!member_id) {
+    return error(res, "Select a member.");
+  }
+
+  try {
+    assignManager(req, Number(req.params.id), member_id, password);
+    res.json(getDepartment(req.params.id));
+  } catch (err) {
+    if (err instanceof ManagerError) {
+      return error(res, err.message, err.status);
     }
 
     throw err;

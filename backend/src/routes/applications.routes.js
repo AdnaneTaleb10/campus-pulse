@@ -24,7 +24,7 @@ router.get("/", allowRoles(LEADER, HR), (req, res) => {
 
 // Accept or reject an application
 router.patch("/:id/status", allowRoles(LEADER, HR), (req, res) => {
-  const { status } = req.body ?? {};
+  const { status, department_id } = req.body ?? {};
 
   if (!["accepted", "rejected"].includes(status)) {
     return error(res, "Status must be accepted or rejected.");
@@ -43,6 +43,11 @@ router.patch("/:id/status", allowRoles(LEADER, HR), (req, res) => {
 
     if (!application) {
       return { found: false };
+    }
+
+    // The reviewer may place an accepted applicant in another department.
+    if (status === "accepted" && department_id !== undefined) {
+      application.department_id = department_id;
     }
 
     let memberId = null;
@@ -91,11 +96,17 @@ router.patch("/:id/status", allowRoles(LEADER, HR), (req, res) => {
       `
       UPDATE applications
       SET status = ?,
+          department_id = ?,
           reviewed_by = ?,
           reviewed_at = CURRENT_TIMESTAMP
       WHERE id = ?
     `,
-    ).run(status, currentUser(req).id, req.params.id);
+    ).run(
+      status,
+      application.department_id,
+      currentUser(req).id,
+      req.params.id,
+    );
 
     logActivity(req, {
       action: status === "accepted" ? "Accepted" : "Rejected",

@@ -28,7 +28,7 @@ router.get("/", allowRoles(LEADER, HR, MANAGER), (req, res) => {
       description,
       department_id AS departmentId,
       department_name AS departmentName,
-      created_at AS createdAt
+      strftime('%Y-%m-%dT%H:%M:%SZ', created_at) AS createdAt
     FROM activity_logs
     ${isManager ? "WHERE department_id = ?" : ""}
     ORDER BY created_at DESC, id DESC

@@ -1,5 +1,6 @@
 const express = require("express");
 const db = require("../db/database");
+const { createNotification } = require("../utils/activityLogger");
 const {
   error,
   departmentExists,
@@ -78,6 +79,15 @@ router.get("/departments", (req, res) => {
   res.json(departments);
 });
 
+// Get public statistics that can't be derived from the other public routes
+router.get("/stats", (req, res) => {
+  const { count } = db
+    .prepare("SELECT COUNT(*) AS count FROM members WHERE status = 'active'")
+    .get();
+
+  res.json({ activeMembers: count });
+});
+
 // Submit an application
 router.post("/applications", (req, res) => {
   const { full_name, email, phone, department_id, answers } = req.body ?? {};
@@ -114,25 +124,50 @@ router.post("/applications", (req, res) => {
     return error(res, "Department not found.", 404);
   }
 
-  const result = db
+  const pending = db
     .prepare(
-      `
-      INSERT INTO applications
-        (full_name, email, phone, department_id, answers)
-      VALUES (?, ?, ?, ?, ?)
-    `,
+      "SELECT id FROM applications WHERE email = ? AND status = 'pending'",
     )
-    .run(
-      full_name.trim(),
-      normalizedEmail,
-      phone?.trim() || null,
-      Number(department_id),
-      answers ? JSON.stringify(answers) : null,
+    .get(normalizedEmail);
+
+  if (pending) {
+    return error(
+      res,
+      "An application with this email is already pending.",
+      409,
     );
+  }
+
+  const id = db.transaction(() => {
+    const result = db
+      .prepare(
+        `
+        INSERT INTO applications
+          (full_name, email, phone, department_id, answers)
+        VALUES (?, ?, ?, ?, ?)
+      `,
+      )
+      .run(
+        full_name.trim(),
+        normalizedEmail,
+        phone?.trim() || null,
+        Number(department_id),
+        answers ? JSON.stringify(answers) : null,
+      );
+
+    createNotification({
+      title: "New membership application",
+      message: `${full_name.trim()} submitted an application.`,
+      type: "application",
+      departmentId: Number(department_id),
+    });
+
+    return result.lastInsertRowid;
+  })();
 
   res.status(201).json({
     message: "Application submitted successfully.",
-    id: result.lastInsertRowid,
+    id,
   });
 });
 

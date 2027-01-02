@@ -58,17 +58,25 @@ function error(res, message, status = 400) {
   return res.status(status).json({ message });
 }
 
+const MEMBER_SELECT = `
+  SELECT
+    m.*,
+    d.name AS department_name,
+    EXISTS (SELECT 1 FROM users u WHERE u.member_id = m.id) AS has_account,
+    EXISTS (
+      SELECT 1
+      FROM users u
+      JOIN roles r ON r.id = u.role_id
+      WHERE u.member_id = m.id
+        AND u.is_active = 1
+        AND r.name = 'Department Manager'
+    ) AS is_manager
+  FROM members m
+  LEFT JOIN departments d ON d.id = m.department_id
+`;
+
 function getMember(id) {
-  return db
-    .prepare(
-      `
-      SELECT m.*, d.name AS department_name
-      FROM members m
-      LEFT JOIN departments d ON d.id = m.department_id
-      WHERE m.id = ?
-    `,
-    )
-    .get(id);
+  return db.prepare(`${MEMBER_SELECT} WHERE m.id = ?`).get(id);
 }
 
 function getEvent(id) {
@@ -113,6 +121,7 @@ module.exports = {
   canManageDepartment,
   departmentScope,
   error,
+  MEMBER_SELECT,
   getMember,
   getEvent,
   departmentExists,
