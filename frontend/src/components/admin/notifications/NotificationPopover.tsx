@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bell,
   ClipboardList,
@@ -8,9 +8,6 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
-import type { AdminUser } from "../../../layouts/admin/AdminLayout";
-import { initialNotifications } from "../../../data/notificationsData";
-import { useLocalData } from "../../../data/localStore";
 import type {
   Notification,
   NotificationType,
@@ -41,9 +38,24 @@ const typeConfig: Record<
   },
 };
 
-type Props = {
-  user: AdminUser;
-};
+async function request<T>(path: string, method = "GET"): Promise<T> {
+  const response = await fetch(`/api/admin/notifications${path}`, {
+    method,
+    credentials: "include",
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.message || "Failed to load notifications.");
+  }
+
+  return data;
+}
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : "Something went wrong.";
+}
 
 function formatDate(date: string) {
   const value = new Date(date);
@@ -60,45 +72,66 @@ function formatDate(date: string) {
   });
 }
 
-export default function NotificationPopover({ user }: Props) {
-  const [notifications, setNotifications] = useLocalData<Notification[]>(
-    "notifications",
-    initialNotifications,
-  );
+export default function NotificationPopover() {
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   const [isOpen, setIsOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
-  const visibleNotifications = useMemo(() => {
-    if (user.role !== "Department Manager") {
-      return notifications;
-    }
+  // The server returns only what this user may see, newest first.
+  const loadNotifications = useCallback(
+    () =>
+      request<Notification[]>("")
+        .then((data) => {
+          setNotifications(data);
+          setError("");
+        })
+        .catch((err) => setError(errorMessage(err)))
+        .finally(() => setLoading(false)),
+    [],
+  );
 
-    return notifications.filter(
-      (notification) => notification.departmentId === user.departmentId,
-    );
-  }, [notifications, user.departmentId, user.role]);
+  useEffect(() => {
+    loadNotifications();
+  }, [loadNotifications]);
 
-  const recentNotifications = useMemo(() => {
-    return [...visibleNotifications]
-      .sort(
-        (a, b) =>
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-      )
-      .slice(0, 4);
-  }, [visibleNotifications]);
+  const recentNotifications = notifications.slice(0, 4);
 
-  const unreadCount = visibleNotifications.filter(
+  const unreadCount = notifications.filter(
     (notification) => !notification.read,
   ).length;
 
-  const handleReadNotification = (id: number) => {
-    setNotifications((current) =>
-      current.map((notification) =>
-        notification.id === id ? { ...notification, read: true } : notification,
-      ),
-    );
+  const togglePopover = () => {
+    if (!isOpen) loadNotifications();
+    setIsOpen(!isOpen);
+  };
+
+  const handleReadNotification = async (id: number) => {
+    if (notifications.find((item) => item.id === id)?.read) return;
+
+    try {
+      await request(`/${id}/read`, "PATCH");
+      setNotifications((current) =>
+        current.map((item) =>
+          item.id === id ? { ...item, read: true } : item,
+        ),
+      );
+      setError("");
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+
+  const handleReadAll = async () => {
+    try {
+      await request("/read-all", "PATCH");
+      await loadNotifications();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
   };
 
   useEffect(() => {
@@ -135,7 +168,7 @@ export default function NotificationPopover({ user }: Props) {
     <div className="relative" ref={popoverRef}>
       <button
         type="button"
-        onClick={() => setIsOpen((previous) => !previous)}
+        onClick={togglePopover}
         title="Notifications"
         aria-label="Notifications"
         aria-expanded={isOpen}
@@ -167,23 +200,55 @@ export default function NotificationPopover({ user }: Props) {
             </div>
 
             {unreadCount > 0 && (
-              <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-600">
-                {unreadCount} unread
-              </span>
+              <div className="flex flex-col items-end gap-1.5">
+                <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-600">
+                  {unreadCount} unread
+                </span>
+                <button
+                  type="button"
+                  onClick={handleReadAll}
+                  className="text-xs font-semibold text-indigo-600 transition hover:text-indigo-800"
+                >
+                  Mark all as read
+                </button>
+              </div>
             )}
           </div>
 
+          {error && (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-3 border-b border-red-100 bg-red-50 px-5 py-3 text-xs text-red-600"
+            >
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={() => loadNotifications()}
+                className="shrink-0 font-semibold underline"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
           <div className="max-h-95 overflow-y-auto">
-            {recentNotifications.length === 0 ? (
-              <div className="px-5 py-10 text-center">
-                <Bell size={28} className="mx-auto text-slate-300" />
-                <p className="mt-3 text-sm font-medium text-slate-600">
-                  No notifications yet
-                </p>
-                <p className="mt-1 text-xs text-slate-400">
-                  New updates will appear here.
-                </p>
-              </div>
+            {loading ? (
+              <p className="px-5 py-10 text-center text-sm text-slate-500">
+                Loading notifications...
+              </p>
+            ) : recentNotifications.length === 0 ? (
+              // The error banner above already explains a failed load.
+              !error && (
+                <div className="px-5 py-10 text-center">
+                  <Bell size={28} className="mx-auto text-slate-300" />
+                  <p className="mt-3 text-sm font-medium text-slate-600">
+                    No notifications yet
+                  </p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    New updates will appear here.
+                  </p>
+                </div>
+              )
             ) : (
               recentNotifications.map((notification) => {
                 const config = typeConfig[notification.type];
@@ -237,7 +302,7 @@ export default function NotificationPopover({ user }: Props) {
             )}
           </div>
 
-          {visibleNotifications.length > 0 && (
+          {notifications.length > 0 && (
             <button
               type="button"
               onClick={handleViewAll}

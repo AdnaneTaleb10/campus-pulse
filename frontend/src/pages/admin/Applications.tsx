@@ -2,8 +2,7 @@ import { useMemo, useState } from "react";
 import { ClipboardList, ShieldAlert } from "lucide-react";
 import { useOutletContext } from "react-router-dom";
 
-import type { AdminUser } from "../../layouts/admin/AdminLayout";
-
+import type { AdminUser } from "../../context/auth";
 import ApplicationStats from "../../components/admin/applications/ApplicationStats";
 import ApplicationFilters, {
   type ApplicationFilter,
@@ -16,11 +15,9 @@ import {
   initialApplications,
   type MembershipApplication,
 } from "../../data/applicationsData";
-import { initialMembers, type Member } from "../../data/ membersData";
+import { initialMembers, type Member } from "../../data/membersData";
 import { initialDepartments } from "../../data/departmentsData";
-import { initialNotifications } from "../../data/notificationsData";
 import { appendActivity, useLocalData } from "../../data/localStore";
-import { type Notification } from "../../types/notification";
 
 export default function Applications() {
   const user = useOutletContext<AdminUser>();
@@ -34,11 +31,6 @@ export default function Applications() {
     initialMembers,
   );
   const [departments] = useLocalData("departments", initialDepartments);
-  const [, setNotifications] = useLocalData<Notification[]>(
-    "notifications",
-    initialNotifications,
-  );
-
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<ApplicationFilter>("all");
 
@@ -123,13 +115,12 @@ export default function Applications() {
       ),
     );
 
-    const notificationDepartmentId =
+    const reviewDepartmentId =
       status === "accepted" ? departmentId : application.departmentId;
 
     const departmentName =
-      departments.find(
-        (department) => department.id === notificationDepartmentId,
-      )?.name ?? null;
+      departments.find((department) => department.id === reviewDepartmentId)
+        ?.name ?? null;
 
     appendActivity({
       actorName: user.username,
@@ -137,22 +128,9 @@ export default function Applications() {
       action: status === "accepted" ? "Accepted" : "Rejected",
       target: `Application #${application.id}`,
       description: `${status === "accepted" ? "Accepted" : "Rejected"} the application of ${application.fullName}.`,
-      departmentId: notificationDepartmentId,
+      departmentId: reviewDepartmentId,
       departmentName,
     });
-
-    setNotifications((previous) => [
-      {
-        id: Math.max(0, ...previous.map((item) => item.id)) + 1,
-        title: `Application ${status}`,
-        message: `The application of ${application.fullName} was ${status}.`,
-        type: "application",
-        createdAt: new Date().toISOString(),
-        read: false,
-        departmentId: notificationDepartmentId,
-      },
-      ...previous,
-    ]);
 
     setSelectedApplication(null);
   }

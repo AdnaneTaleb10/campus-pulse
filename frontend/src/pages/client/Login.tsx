@@ -1,13 +1,21 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../../context/auth";
 
 function Login() {
   const navigate = useNavigate();
+  const { user, loading, setUser } = useAuth();
 
-  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!loading && user) {
+      navigate("/admin/dashboard", { replace: true });
+    }
+  }, [user, loading, navigate]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -22,7 +30,7 @@ function Login() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ email, password }),
       });
 
       const data = await response.json();
@@ -33,6 +41,7 @@ function Login() {
         );
       }
 
+      setUser(data.user);
       navigate("/admin/dashboard", { replace: true });
     } catch (error) {
       setError(
@@ -65,22 +74,22 @@ function Login() {
           <form onSubmit={handleSubmit} className="space-y-6">
             <div>
               <label
-                htmlFor="username"
+                htmlFor="email"
                 className="mb-2 block font-medium text-gray-700"
               >
-                Username
+                Email
               </label>
 
               <input
-                id="username"
-                name="username"
-                type="text"
-                autoComplete="username"
+                id="email"
+                name="email"
+                type="email"
+                autoComplete="email"
                 required
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
+                value={email}
                 className={inputStyles}
-                placeholder="Enter your username"
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="Enter your email"
               />
             </div>
 
@@ -113,7 +122,7 @@ function Login() {
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || loading}
               className="w-full rounded-lg bg-primary px-6 py-3 font-semibold text-white transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
             >
               {submitting ? "Signing in..." : "Sign In"}

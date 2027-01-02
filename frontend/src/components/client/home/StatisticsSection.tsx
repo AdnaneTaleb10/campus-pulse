@@ -1,6 +1,6 @@
 import { Building2, CalendarDays, Sparkles, Users } from "lucide-react";
 import { useEvents } from "../../../data/eventsData";
-import { initialMembers } from "../../../data/ membersData";
+import { initialMembers } from "../../../data/membersData";
 import { initialDepartments } from "../../../data/departmentsData";
 import { useLocalData } from "../../../data/localStore";
 

@@ -7,7 +7,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 
-import type { Member } from "../../../data/ membersData";
+import type { Member } from "../../../data/membersData";
 import FilterDropdown from "../../shared/FilterDropdown";
 
 type Props = {

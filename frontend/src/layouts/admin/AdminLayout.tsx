@@ -1,5 +1,11 @@
 import { useMemo, useState } from "react";
-import { NavLink, Outlet, useLocation, Navigate } from "react-router-dom";
+import {
+  NavLink,
+  Outlet,
+  useLocation,
+  Navigate,
+  useNavigate,
+} from "react-router-dom";
 
 import {
   LayoutDashboard,
@@ -16,19 +22,11 @@ import {
   ChevronDown,
 } from "lucide-react";
 
+import { useAuth } from "../../context/auth";
+import type { AdminUser } from "../../context/auth";
 import { initialDepartments } from "../../data/departmentsData";
-import { initialMembers } from "../../data/ membersData";
 import { useLocalData } from "../../data/localStore";
-import { initialUsers, ROLE_ID } from "../../data/usersData";
 import NotificationPopover from "../../components/admin/notifications/NotificationPopover";
-
-export type AdminUser = {
-  id: number;
-  username: string;
-  role: "Club Leader" | "HR" | "Department Manager";
-  departmentId: number | null;
-  memberId: number | null;
-};
 
 type NavigationItem = {
   label: string;
@@ -36,16 +34,6 @@ type NavigationItem = {
   icon: typeof LayoutDashboard;
   roles: AdminUser["role"][];
 };
-
-const DEMO_USER: AdminUser = {
-  id: 1,
-  username: "Admin",
-  role: "Club Leader",
-  departmentId: 2,
-  memberId: null,
-};
-
-const ROLES: AdminUser["role"][] = ["Club Leader", "HR", "Department Manager"];
 
 const navigationGroups: {
   title: string;
@@ -97,7 +85,7 @@ const navigationGroups: {
         label: "Applications",
         path: "/admin/applications",
         icon: ClipboardList,
-        roles: ["HR"],
+        roles: ["Club Leader", "HR"],
       },
       {
         label: "Activity Logs",
@@ -110,30 +98,19 @@ const navigationGroups: {
 ];
 
 export default function AdminLayout() {
-  const [departments] = useLocalData("departments", initialDepartments);
-  const [members] = useLocalData("members", initialMembers);
-  const [users] = useLocalData("users", initialUsers);
+  const { user, loading, setUser } = useAuth();
 
-  const [userRole, setUserRole] = useState<AdminUser["role"]>(() => {
-    const savedRole = localStorage.getItem("campuspulse-demo-role");
-
-    if (ROLES.includes(savedRole as AdminUser["role"])) {
-      return savedRole as AdminUser["role"];
-    }
-
-    return DEMO_USER.role;
-  });
-
+  const navigate = useNavigate();
   const location = useLocation();
+
+  const [departments] = useLocalData("departments", initialDepartments);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  // Departments main menu
   const [departmentsExpanded, setDepartmentsExpanded] = useState(() =>
     location.pathname.startsWith("/admin/departments"),
   );
 
-  // Each department has its own expanded state
   const [expandedDepartmentIds, setExpandedDepartmentIds] = useState<number[]>(
     () => {
       const match = location.pathname.match(
@@ -144,6 +121,17 @@ export default function AdminLayout() {
     },
   );
 
+  const visibleNavigationGroups = useMemo(() => {
+    if (!user) return [];
+
+    return navigationGroups
+      .map((group) => ({
+        ...group,
+        items: group.items.filter((item) => item.roles.includes(user.role)),
+      }))
+      .filter((group) => group.items.length > 0);
+  }, [user]);
+
   const toggleDepartment = (departmentId: number) => {
     setExpandedDepartmentIds((previous) =>
       previous.includes(departmentId)
@@ -152,42 +140,28 @@ export default function AdminLayout() {
     );
   };
 
-  const selectedManager =
-    userRole === "Department Manager"
-      ? users.find(
-          (account) =>
-            account.isActive &&
-            account.roleId === ROLE_ID.departmentManager &&
-            members.some((member) => member.id === account.memberId),
-        )
-      : undefined;
+  async function handleLogout() {
+    try {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "include",
+      });
+    } finally {
+      setUser(null);
+      navigate("/admin/login", { replace: true });
+    }
+  }
 
-  const user: AdminUser = {
-    ...DEMO_USER,
-    role: userRole,
-    id: selectedManager?.id ?? (userRole === "HR" ? 2 : 1),
-    username:
-      selectedManager?.username ??
-      (userRole === "HR" ? "hr" : DEMO_USER.username),
-    departmentId:
-      selectedManager?.departmentId ??
-      (userRole === "Department Manager" ? null : null),
-    memberId: selectedManager?.memberId ?? null,
-  };
+  if (loading) {
+    return <div className="p-8">Loading...</div>;
+  }
 
-  // Navigation autorisée selon le rôle
-  const visibleNavigationGroups = useMemo(() => {
-    return navigationGroups
-      .map((group) => ({
-        ...group,
-        items: group.items.filter((item) => item.roles.includes(user.role)),
-      }))
-      .filter((group) => group.items.length > 0);
-  }, [user.role]);
+  if (!user) {
+    return <Navigate to="/admin/login" replace />;
+  }
 
   const allowedItems = visibleNavigationGroups.flatMap((group) => group.items);
 
-  // Department currently being viewed
   const departmentEventsMatch = location.pathname.match(
     /^\/admin\/departments\/(\d+)\/events$/,
   );
@@ -214,30 +188,36 @@ export default function AdminLayout() {
       : selectedDepartment.name
     : (currentPage?.label ?? "Administration");
 
-  const isDepartmentDetailsPage = /^\/admin\/departments\/\d+$/.test(
-    location.pathname,
+  const departmentDetailsMatch = location.pathname.match(
+    /^\/admin\/departments\/(\d+)$/,
   );
 
-  // Club Leader can view every department. Department Manager can view only their own.
-  // HR cannot access Department Events.
+  const departmentDetailsId = departmentDetailsMatch
+    ? Number(departmentDetailsMatch[1])
+    : null;
+
+  const canAccessDepartmentDetails =
+    departmentDetailsId !== null &&
+    (user.role === "Club Leader" ||
+      user.role === "HR" ||
+      (user.role === "Department Manager" &&
+        user.departmentId === departmentDetailsId));
+
   const canAccessDepartmentEvents =
     isDepartmentEventsPage &&
-    selectedDepartment !== undefined &&
     (user.role === "Club Leader" ||
       (user.role === "Department Manager" &&
         user.departmentId === departmentEventsId));
 
   const isPageAllowed =
     allowedItems.some((item) => item.path === location.pathname) ||
-    (isDepartmentDetailsPage &&
-      allowedItems.some((item) => item.path === "/admin/departments")) ||
+    canAccessDepartmentDetails ||
     canAccessDepartmentEvents;
 
   if (!isPageAllowed) {
     return <Navigate to={allowedItems[0]?.path ?? "/"} replace />;
   }
 
-  // Le Department Manager voit uniquement son département
   const visibleDepartments = departments.filter(
     (department) =>
       user.role !== "Department Manager" || department.id === user.departmentId,
@@ -245,7 +225,7 @@ export default function AdminLayout() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      {/* Overlay mobile */}
+      {/* Mobile overlay */}
       {sidebarOpen && (
         <div
           className="fixed inset-0 z-40 bg-slate-950/40 lg:hidden"
@@ -268,7 +248,6 @@ export default function AdminLayout() {
 
             <div>
               <h1 className="text-xl font-bold text-slate-900">CampusPulse</h1>
-
               <p className="text-xs text-slate-500">Administration</p>
             </div>
           </div>
@@ -299,7 +278,6 @@ export default function AdminLayout() {
                   const isDepartmentRoute =
                     location.pathname.startsWith("/admin/departments");
 
-                  // Menu déroulant Departments
                   if (isDepartmentsItem) {
                     return (
                       <div key={item.path}>
@@ -323,7 +301,6 @@ export default function AdminLayout() {
                                   : "text-slate-400 group-hover:text-indigo-600"
                               }
                             />
-
                             {item.label}
                           </span>
 
@@ -368,7 +345,6 @@ export default function AdminLayout() {
 
                               return (
                                 <div key={department.id} className="space-y-1">
-                                  {/* Department name + independent arrow */}
                                   <div
                                     className={`flex items-center justify-between rounded-lg transition ${
                                       isDepartmentDetailsActive ||
@@ -387,7 +363,6 @@ export default function AdminLayout() {
                                       }`}
                                     >
                                       <Building2 size={14} />
-
                                       <span className="truncate">
                                         {department.name}
                                       </span>
@@ -417,7 +392,6 @@ export default function AdminLayout() {
                                     )}
                                   </div>
 
-                                  {/* Department Events submenu */}
                                   {user.role !== "HR" && isExpanded && (
                                     <div className="ml-5 border-l-2 border-indigo-100 pl-3">
                                       <NavLink
@@ -445,7 +419,6 @@ export default function AdminLayout() {
                     );
                   }
 
-                  // Autres éléments de navigation
                   return (
                     <NavLink
                       key={item.path}
@@ -470,7 +443,6 @@ export default function AdminLayout() {
                                   : "text-slate-400 group-hover:text-indigo-600"
                               }
                             />
-
                             {item.label}
                           </span>
 
@@ -490,7 +462,7 @@ export default function AdminLayout() {
           ))}
         </nav>
 
-        {/* Bas de la sidebar */}
+        {/* Sidebar footer */}
         <div className="mt-auto border-t border-slate-100 p-5">
           <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 font-bold text-indigo-700">
@@ -501,13 +473,13 @@ export default function AdminLayout() {
               <p className="truncate text-sm font-semibold text-slate-800">
                 {user.username}
               </p>
-
               <p className="truncate text-xs text-slate-500">{user.role}</p>
             </div>
 
             <button
-              onClick={() => window.location.assign("/")}
-              title="Back to public site"
+              onClick={handleLogout}
+              title="Log out"
+              aria-label="Log out"
               className="text-slate-400 hover:text-red-500"
             >
               <LogOut size={19} />
@@ -531,38 +503,18 @@ export default function AdminLayout() {
 
             <div>
               <h2 className="text-lg font-bold text-slate-900">{pageTitle}</h2>
-
               <p className="hidden text-xs text-slate-500 sm:block">
                 Manage your campus activities
               </p>
             </div>
           </div>
 
-          {/* Notifications and role selector */}
           <div className="flex items-center gap-3">
-            <NotificationPopover user={user} />
-            
-            <span className="hidden text-xs font-medium text-slate-500 sm:block">
-              Test role:
+            <NotificationPopover />
+
+            <span className="hidden rounded-xl bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-700 sm:block">
+              {user.role}
             </span>
-
-            <select
-              value={user.role}
-              onChange={(e) => {
-                const role = e.target.value as AdminUser["role"];
-
-                setUserRole(role);
-
-                localStorage.setItem("campuspulse-demo-role", role);
-              }}
-              className="rounded-xl border border-slate-200 bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-700 outline-none focus:border-indigo-400"
-            >
-              {ROLES.map((role) => (
-                <option key={role} value={role}>
-                  {role}
-                </option>
-              ))}
-            </select>
           </div>
         </header>
 

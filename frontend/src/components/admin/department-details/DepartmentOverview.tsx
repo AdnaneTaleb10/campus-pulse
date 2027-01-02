@@ -1,6 +1,6 @@
 import { UserRound, Users, CalendarDays, Pencil } from "lucide-react";
 
-import type { Member } from "../../../data/ membersData";
+import type { Member } from "../../../data/membersData";
 
 type Props = {
   departmentManager: Member | undefined;

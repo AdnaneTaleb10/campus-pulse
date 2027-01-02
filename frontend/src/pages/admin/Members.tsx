@@ -15,8 +15,9 @@ import {
   Trash2,
 } from "lucide-react";
 
-import type { AdminUser } from "../../layouts/admin/AdminLayout";
-import { initialMembers, type Member } from "../../data/ membersData.ts";
+import type { AdminUser } from "../../context/auth";
+
+import { initialMembers, type Member } from "../../data/membersData";
 import {
   initialDepartments,
   type Department,
@@ -292,9 +293,7 @@ export default function Members() {
       if (user.departmentId === null) return [];
 
       result = result.filter(
-        (member) =>
-          member.departmentId === user.departmentId &&
-          member.id !== user.memberId,
+        (member) => member.departmentId === user.departmentId,
       );
     }
 
@@ -305,13 +304,7 @@ export default function Members() {
     }
 
     return result;
-  }, [
-    members,
-    isDepartmentManager,
-    user.departmentId,
-    user.memberId,
-    requestedDepartmentId,
-  ]);
+  }, [members, isDepartmentManager, user.departmentId, requestedDepartmentId]);
 
   const filteredMembers = useMemo(() => {
     const searchValue = search.toLowerCase();
@@ -457,9 +450,13 @@ export default function Members() {
 
     const member = members.find((item) => item.id === id);
 
-    if (!member || member.role === "Department Manager") return;
+    if (!member) return;
 
-    if (isDepartmentManager && member.departmentId !== user.departmentId) {
+    if (
+      isDepartmentManager &&
+      (member.departmentId !== user.departmentId ||
+        member.role === "Department Manager")
+    ) {
       return;
     }
 
@@ -507,7 +504,7 @@ export default function Members() {
 
     const member = members.find((item) => item.id === id);
 
-    if (!member || member.role === "Department Manager") return;
+    if (!member) return;
 
     setFeedback({
       title: "Delete member?",
@@ -697,7 +694,8 @@ export default function Members() {
 
             <tbody className="divide-y divide-slate-100">
               {currentMembers.map((member) => {
-                const isManager = member.role === "Department Manager";
+                const isDepartmentManagerMember =
+                  member.role === "Department Manager";
 
                 return (
                   <tr
@@ -770,30 +768,29 @@ export default function Members() {
                               <Edit size={17} />
                             </button>
                           )}
-                          {!isManager && (
-                            <>
-                              <button
-                                onClick={() => handleToggleStatus(member.id)}
-                                title={
-                                  member.status === "active"
-                                    ? "Deactivate member"
-                                    : "Activate member"
-                                }
-                                className="rounded-lg p-2 text-amber-600 hover:bg-amber-50"
-                              >
-                                <Power size={17} />
-                              </button>
 
-                              {canManageMembers && (
-                                <button
-                                  onClick={() => handleDeleteMember(member.id)}
-                                  title="Delete member"
-                                  className="rounded-lg p-2 text-red-600 hover:bg-red-50"
-                                >
-                                  <Trash2 size={17} />
-                                </button>
-                              )}
-                            </>
+                          {(!isDepartmentManagerMember || canManageMembers) && (
+                            <button
+                              onClick={() => handleToggleStatus(member.id)}
+                              title={
+                                member.status === "active"
+                                  ? "Deactivate member"
+                                  : "Activate member"
+                              }
+                              className="rounded-lg p-2 text-amber-600 hover:bg-amber-50"
+                            >
+                              <Power size={17} />
+                            </button>
+                          )}
+
+                          {canManageMembers && !isDepartmentManagerMember && (
+                            <button
+                              onClick={() => handleDeleteMember(member.id)}
+                              title="Delete member"
+                              className="rounded-lg p-2 text-red-600 hover:bg-red-50"
+                            >
+                              <Trash2 size={17} />
+                            </button>
                           )}
                         </div>
                       </td>

@@ -8,14 +8,14 @@ import {
 import { useState } from "react";
 import { Building2 } from "lucide-react";
 
-import type { AdminUser } from "../../layouts/admin/AdminLayout";
+import type { AdminUser } from "../../context/auth";
 
 import {
   initialDepartments,
   type Department,
 } from "../../data/departmentsData";
 
-import { initialMembers, type Member } from "../../data/ membersData";
+import { initialMembers, type Member } from "../../data/membersData";
 
 import { appendActivity, useLocalData } from "../../data/localStore";
 

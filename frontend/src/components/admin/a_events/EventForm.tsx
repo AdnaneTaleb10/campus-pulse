@@ -57,7 +57,7 @@ export default function EventForm({
   const [status, setStatus] = useState<EventStatus>(
     initialEvent?.status ?? "upcoming",
   );
-  const [selectedDepartment, setSelectedDepartment] = useState(
+  const [selectedDepartment, setSelectedDepartment] = useState<number | "">(
     initialEvent?.departmentId ?? departmentId ?? "",
   );
 
@@ -69,6 +69,13 @@ export default function EventForm({
       : departmentId;
 
     if (!finalDepartmentId) {
+      return;
+    }
+
+    if (
+      capacity &&
+      (!Number.isInteger(Number(capacity)) || Number(capacity) < 1)
+    ) {
       return;
     }
 
@@ -190,7 +197,9 @@ export default function EventForm({
           required
           disabled={!canChooseDepartment}
           value={selectedDepartment}
-          onChange={(e) => setSelectedDepartment(Number(e.target.value))}
+          onChange={(e) =>
+            setSelectedDepartment(e.target.value ? Number(e.target.value) : "")
+          }
           className={`${inputClass} disabled:cursor-not-allowed disabled:bg-gray-100`}
         >
           <option value="">Select a department</option>

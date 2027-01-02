@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useNavigate, useOutletContext } from "react-router-dom";
 import { Building2, Plus, Search, X, Users, ShieldCheck } from "lucide-react";
 
-import type { AdminUser } from "../../layouts/admin/AdminLayout";
+import type { AdminUser } from "../../context/auth";
 import DepartmentCard from "../../components/admin/departments/DepartmentCard";
 import DepartmentForm from "../../components/admin/departments/DepartmentForm";
 
@@ -10,7 +10,7 @@ import {
   initialDepartments,
   type Department,
 } from "../../data/departmentsData";
-import { initialMembers } from "../../data/ membersData";
+import { initialMembers } from "../../data/membersData";
 import { appendActivity, useLocalData } from "../../data/localStore";
 import {
   initialUsers,
@@ -50,7 +50,9 @@ export default function Departments() {
       ?.name ?? "Not assigned";
 
   const visibleDepartments = useMemo(() => {
-    let result = departments;
+    let result = isDepartmentManager
+      ? departments.filter((department) => department.id === user.departmentId)
+      : departments;
 
     const term = search.trim().toLowerCase();
 
@@ -253,7 +255,7 @@ export default function Departments() {
 
           <p className="mt-2 text-slate-500">
             {isDepartmentManager
-              ? "Browse all departments. You can open your assigned department."
+              ? "View your assigned department."
               : "Manage and explore your club departments."}
           </p>
         </div>
@@ -415,7 +417,6 @@ export default function Departments() {
             (member) =>
               member.status === "active" &&
               member.departmentId !== null &&
-              member.departmentId !== editingDepartment?.id &&
               !memberIsManager(users, member.id),
           )}
           onClose={() => {

@@ -17,7 +17,7 @@ import {
 } from "../../data/eventsData";
 
 import type { EventFormData } from "../../components/admin/a_events/EventForm";
-import type { AdminUser } from "../../layouts/admin/AdminLayout";
+import type { AdminUser } from "../../context/auth";
 import { initialDepartments } from "../../data/departmentsData";
 import { appendActivity, useLocalData } from "../../data/localStore";
 
@@ -40,13 +40,12 @@ export default function Events() {
   const [editingEvent, setEditingEvent] = useState<ClubEvent | null>(null);
   const [eventToDelete, setEventToDelete] = useState<ClubEvent | null>(null);
 
-  const canManageAll = user.role === "Club Leader" || user.role === "HR";
-
+  const isClubLeader = user.role === "Club Leader";
   const isDepartmentManager = user.role === "Department Manager";
 
-  const hasDepartment = user.departmentId !== null;
+  const canChooseDepartment = isClubLeader;
 
-  const canChooseDepartment = canManageAll;
+  const hasDepartment = user.departmentId !== null;
 
   // Un Department Manager sees only the events of their department.
   const departmentEvents = allEvents.filter((event) => {
@@ -96,7 +95,7 @@ export default function Events() {
   }
 
   function canManageEvent(event: ClubEvent) {
-    if (canManageAll) return true;
+    if (isClubLeader) return true;
 
     return (
       isDepartmentManager &&
@@ -127,8 +126,8 @@ export default function Events() {
           null,
       });
     } else {
-      if (!canManageAll && !hasDepartment) return;
-
+      if (isDepartmentManager && !hasDepartment) return;
+      
       addEvent(
         {
           ...safeData,

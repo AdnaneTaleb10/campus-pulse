@@ -63,7 +63,8 @@ export default function EventsTable({
                     <button
                       type="button"
                       onClick={() => onEdit(event)}
-                      title="Edit"
+                      title="Edit event"
+                      aria-label={`Edit ${event.title}`}
                       className="rounded-lg p-2 text-gray-500 hover:bg-blue-50 hover:text-blue-600"
                     >
                       <Pencil size={17} />
@@ -72,7 +73,8 @@ export default function EventsTable({
                     <button
                       type="button"
                       onClick={() => onDelete(event)}
-                      title="Delete"
+                      title="Delete event"
+                      aria-label={`Delete ${event.title}`}
                       className="rounded-lg p-2 text-gray-500 hover:bg-red-50 hover:text-red-600"
                     >
                       <Trash2 size={17} />

@@ -1,30 +1,48 @@
-import { useOutletContext } from "react-router-dom";
+import { useEffect, useState } from "react";
 
-import type { AdminUser } from "../../layouts/admin/AdminLayout";
+import type { ActivityLog } from "../../data/activityLogsData";
 import ActivityTable from "../../components/admin/activity Logs/ActivityTable";
 
-import { initialActivityLogs } from "../../data/activityLogsData";
-import { useLocalData } from "../../data/localStore";
-
 export default function ActivityLogs() {
-  const user = useOutletContext<AdminUser>();
+  const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const [activityLogs] = useLocalData("activity", initialActivityLogs);
+  useEffect(() => {
+    async function fetchActivityLogs() {
+      try {
+        const response = await fetch("/api/admin/activity-logs", {
+          credentials: "include",
+        });
 
-  const visibleActivityLogs =
-    user.role === "Department Manager"
-      ? activityLogs.filter(
-          (activity) => activity.departmentId === user.departmentId,
-        )
-      : activityLogs;
+        const data = await response.json();
 
-  const sortedActivityLogs = [...visibleActivityLogs].sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-  );
+        if (!response.ok) {
+          throw new Error(data.message || "Failed to load activity logs.");
+        }
+
+        setActivityLogs(data);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Something went wrong.");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    fetchActivityLogs();
+  }, []);
+
+  if (loading) {
+    return <p className="text-sm text-gray-500">Loading activity logs...</p>;
+  }
+
+  if (error) {
+    return <p className="text-sm text-red-600">{error}</p>;
+  }
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-      <ActivityTable logs={sortedActivityLogs} />
+      <ActivityTable logs={activityLogs} />
     </div>
   );
 }

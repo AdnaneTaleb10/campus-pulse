@@ -1,7 +1,7 @@
 import type { ActivityLog } from "./activityLogsData";
 import { initialActivityLogs } from "./activityLogsData";
 import { useEffect, useState } from "react";
-import { initialMembers, type Member } from "./ membersData";
+import { initialMembers, type Member } from "./membersData";
 import { initialUsers, ROLE_ID } from "./usersData";
 
 // Bump this namespace when the demo seed data changes. Browser data from an
@@ -93,7 +93,7 @@ export function readLocal<T>(key: string, fallback: T): T {
       localStorage.setItem(PREFIX + key, JSON.stringify(normalized));
       return normalized as T;
     }
-    if (key === "departments" || key === "notifications")
+    if (key === "departments")
       localStorage.setItem(PREFIX + key, JSON.stringify(parsed));
     return parsed;
   } catch {

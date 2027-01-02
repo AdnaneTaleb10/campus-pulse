@@ -3,9 +3,7 @@ import {
   initialApplications,
   type MembershipApplication,
 } from "../../../data/applicationsData";
-import { initialNotifications } from "../../../data/notificationsData";
 import { useLocalData } from "../../../data/localStore";
-import type { Notification } from "../../../types/notification";
 
 type Department = {
   id: number;
@@ -24,11 +22,6 @@ function ApplicationForm({ departments, onSuccess }: ApplicationFormProps) {
   const [applications, setApplications] = useLocalData<MembershipApplication[]>(
     "applications",
     initialApplications,
-  );
-
-  const [, setNotifications] = useLocalData<Notification[]>(
-    "notifications",
-    initialNotifications,
   );
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -71,19 +64,6 @@ function ApplicationForm({ departments, onSuccess }: ApplicationFormProps) {
           reviewedBy: null,
           submittedAt: new Date().toISOString(),
           reviewedAt: null,
-        },
-        ...current,
-      ]);
-
-      setNotifications((current) => [
-        {
-          id: Math.max(0, ...current.map((item) => item.id)) + 1,
-          title: "New membership application",
-          message: `${fullName} submitted an application.`,
-          type: "application",
-          createdAt: new Date().toISOString(),
-          read: false,
-          departmentId,
         },
         ...current,
       ]);

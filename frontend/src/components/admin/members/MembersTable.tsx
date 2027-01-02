@@ -1,5 +1,5 @@
 import { Edit, Power, Users } from "lucide-react";
-import type { Member } from "../../../data/ membersData.ts";
+import type { Member } from "../../../data/membersData.ts";
 import type { Department } from "../../../data/departmentsData";
 
 type MembersTableProps = {

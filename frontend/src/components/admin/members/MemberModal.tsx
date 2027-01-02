@@ -1,5 +1,5 @@
 import { X, UserPlus, UserRoundPen } from "lucide-react";
-import type { Member } from "../../../data/ membersData.ts";
+import type { Member } from "../../../data/membersData.ts";
 import type { Department } from "../../../data/departmentsData";
 import MemberForm from "./MemberForm";
 

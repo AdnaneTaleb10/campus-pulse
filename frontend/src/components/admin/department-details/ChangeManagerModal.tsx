@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Search, X } from "lucide-react";
 
 import type { Department } from "../../../data/departmentsData";
-import type { Member } from "../../../data/ membersData";
+import type { Member } from "../../../data/membersData";
 import { memberIsManager, type UserRecord } from "../../../data/usersData";
 
 type Props = {
@@ -146,9 +146,7 @@ export default function ChangeManagerModal({
                         key={member.id}
                         onClick={() => onManagerChange(String(member.id))}
                         className={`cursor-pointer transition ${
-                          selected
-                            ? "bg-indigo-50/70"
-                            : "hover:bg-slate-50"
+                          selected ? "bg-indigo-50/70" : "hover:bg-slate-50"
                         }`}
                       >
                         <td className="px-4 py-3">
@@ -157,9 +155,7 @@ export default function ChangeManagerModal({
                             checked={selected}
                             onChange={(event) =>
                               onManagerChange(
-                                event.target.checked
-                                  ? String(member.id)
-                                  : "",
+                                event.target.checked ? String(member.id) : "",
                               )
                             }
                             onClick={(event) => event.stopPropagation()}
@@ -238,9 +234,7 @@ export default function ChangeManagerModal({
                 <button
                   type="button"
                   onClick={() =>
-                    setCurrentPage((page) =>
-                      Math.min(totalPages, page + 1),
-                    )
+                    setCurrentPage((page) => Math.min(totalPages, page + 1))
                   }
                   disabled={safeCurrentPage === totalPages}
                   className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"

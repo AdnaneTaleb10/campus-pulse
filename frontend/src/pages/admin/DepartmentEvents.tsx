@@ -6,7 +6,7 @@ import {
   useParams,
 } from "react-router-dom";
 
-import type { AdminUser } from "../../layouts/admin/AdminLayout";
+import type { AdminUser } from "../../context/auth";
 import { useEvents } from "../../data/eventsData";
 import {
   initialDepartments,

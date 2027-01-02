@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import type { Member } from "../../../data/ membersData.ts";
+import type { Member } from "../../../data/membersData.ts";
 import type { Department } from "../../../data/departmentsData";
 
 type MemberFormProps = {

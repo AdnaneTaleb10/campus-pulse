@@ -7,12 +7,12 @@ import {
   ArrowRight,
 } from "lucide-react";
 
-import type { AdminUser } from "../../layouts/admin/AdminLayout";
+import type { AdminUser } from "../../context/auth";
 import StatCard from "../../components/admin/dashboard/StatCard";
 import RecentActivity from "../../components/admin/dashboard/RecentActivity";
 import type { ActivityItem } from "../../components/admin/dashboard/RecentActivity";
 
-import { initialMembers } from "../../data/ membersData";
+import { initialMembers } from "../../data/membersData";
 import { useEvents } from "../../data/eventsData";
 import { initialDepartments } from "../../data/departmentsData";
 import { initialApplications } from "../../data/applicationsData";

@@ -3,7 +3,7 @@ import { ArrowLeft, Building2, Search, X } from "lucide-react";
 import FilterDropdown from "../../shared/FilterDropdown";
 
 import type { Department } from "../../../data/departmentsData";
-import type { Member } from "../../../data/ membersData";
+import type { Member } from "../../../data/membersData";
 
 type Props = {
   department: Department | null;
@@ -83,11 +83,16 @@ export default function DepartmentForm({
   }
 
   function handleSave() {
-    if (!managerId) {
+    if (!managerId && !department) {
       setError("Select one active member to manage this department.");
       return;
     }
-    onSave(name.trim(), description.trim(), Number(managerId));
+
+    onSave(
+      name.trim(),
+      description.trim(),
+      managerId ? Number(managerId) : null,
+    );
   }
 
   return (
@@ -302,7 +307,7 @@ export default function DepartmentForm({
                 <button
                   type="button"
                   onClick={handleSave}
-                  disabled={!managerId}
+                  disabled={!managerId && !department}
                   className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {department ? "Save Changes" : "Create Department"}
