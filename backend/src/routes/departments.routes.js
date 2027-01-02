@@ -1,6 +1,8 @@
 const express = require("express");
 const db = require("../db/database");
 const { allowRoles } = require("../middleware/auth");
+const { logActivity } = require("../utils/activityLogger");
+
 const {
   LEADER,
   HR,
@@ -37,16 +39,27 @@ router.post("/", allowRoles(LEADER, HR), (req, res) => {
   }
 
   try {
-    const result = db
-      .prepare("INSERT INTO departments (name, description) VALUES (?, ?)")
-      .run(name.trim(), description || null);
+    const departmentId = db.transaction(() => {
+      const result = db
+        .prepare("INSERT INTO departments (name, description) VALUES (?, ?)")
+        .run(name.trim(), description || null);
+
+      const id = Number(result.lastInsertRowid);
+
+      logActivity(req, {
+        action: "Created",
+        target: `Department #${id}`,
+        description: `Created the department ${name.trim()}.`,
+        departmentId: id,
+      });
+
+      return id;
+    })();
 
     res
       .status(201)
       .json(
-        db
-          .prepare("SELECT * FROM departments WHERE id = ?")
-          .get(result.lastInsertRowid),
+        db.prepare("SELECT * FROM departments WHERE id = ?").get(departmentId),
       );
   } catch (err) {
     if (err.code === "SQLITE_CONSTRAINT_UNIQUE") {
@@ -66,17 +79,30 @@ router.put("/:id", allowRoles(LEADER, HR), (req, res) => {
   }
 
   try {
-    const result = db
-      .prepare(
-        `
-        UPDATE departments
-        SET name = ?, description = ?
-        WHERE id = ?
-      `,
-      )
-      .run(name.trim(), description || null, req.params.id);
+    const updated = db.transaction(() => {
+      const result = db
+        .prepare(
+          `
+          UPDATE departments
+          SET name = ?, description = ?
+          WHERE id = ?
+        `,
+        )
+        .run(name.trim(), description || null, req.params.id);
 
-    if (!result.changes) {
+      if (result.changes) {
+        logActivity(req, {
+          action: "Updated",
+          target: `Department #${req.params.id}`,
+          description: `Updated the department ${name.trim()}.`,
+          departmentId: Number(req.params.id),
+        });
+      }
+
+      return result.changes > 0;
+    })();
+
+    if (!updated) {
       return error(res, "Department not found.", 404);
     }
 
@@ -95,7 +121,7 @@ router.put("/:id", allowRoles(LEADER, HR), (req, res) => {
 // Delete department
 router.delete("/:id", allowRoles(LEADER, HR), (req, res) => {
   const department = db
-    .prepare("SELECT id FROM departments WHERE id = ?")
+    .prepare("SELECT * FROM departments WHERE id = ?")
     .get(req.params.id);
 
   if (!department) {
@@ -126,7 +152,16 @@ router.delete("/:id", allowRoles(LEADER, HR), (req, res) => {
     );
   }
 
-  db.prepare("DELETE FROM departments WHERE id = ?").run(req.params.id);
+  db.transaction(() => {
+    db.prepare("DELETE FROM departments WHERE id = ?").run(req.params.id);
+
+    logActivity(req, {
+      action: "Deleted",
+      target: `Department #${department.id}`,
+      description: `Deleted the department ${department.name}.`,
+      departmentId: null,
+    });
+  })();
 
   res.json({ message: "Department deleted." });
 });

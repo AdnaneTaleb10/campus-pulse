@@ -10,6 +10,8 @@ const departmentRoutes = require("./routes/departments.routes");
 const memberRoutes = require("./routes/members.routes");
 const eventRoutes = require("./routes/events.routes");
 const applicationRoutes = require("./routes/applications.routes");
+const activityLogsRoutes = require("./routes/activity-logs.routes");
+const notificationRoutes = require("./routes/notifications.routes");
 
 const { requireAuth } = require("./middleware/auth");
 
@@ -45,11 +47,13 @@ app.use("/api", publicRoutes);
 
 // Protected admin routes
 app.use("/api/admin", requireAuth);
+app.use("/api/admin/activity-logs", activityLogsRoutes);
 app.use("/api/admin/dashboard", dashboardRoutes);
 app.use("/api/admin/departments", departmentRoutes);
 app.use("/api/admin/members", memberRoutes);
 app.use("/api/admin/events", eventRoutes);
 app.use("/api/admin/applications", applicationRoutes);
+app.use("/api/admin/notifications", notificationRoutes);
 
 // Start server
 const PORT = process.env.PORT || 3000;

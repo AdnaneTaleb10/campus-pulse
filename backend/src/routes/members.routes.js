@@ -1,6 +1,7 @@
 const express = require("express");
 const db = require("../db/database");
 const { allowRoles } = require("../middleware/auth");
+const { logActivity } = require("../utils/activityLogger");
 
 const {
   LEADER,
@@ -75,23 +76,34 @@ router.post("/", allowRoles(LEADER, HR), (req, res) => {
   }
 
   try {
-    const result = db
-      .prepare(
-        `
-        INSERT INTO members
-          (full_name, email, phone, department_id, status)
-        VALUES (?, ?, ?, ?, ?)
-      `,
-      )
-      .run(
-        full_name.trim(),
-        email.trim().toLowerCase(),
-        phone || null,
-        Number(department_id),
-        status || "active",
-      );
+    const memberId = db.transaction(() => {
+      const result = db
+        .prepare(
+          `
+          INSERT INTO members
+            (full_name, email, phone, department_id, status)
+          VALUES (?, ?, ?, ?, ?)
+        `,
+        )
+        .run(
+          full_name.trim(),
+          email.trim().toLowerCase(),
+          phone || null,
+          Number(department_id),
+          status || "active",
+        );
 
-    res.status(201).json(getMember(result.lastInsertRowid));
+      logActivity(req, {
+        action: "Created",
+        target: `Member #${result.lastInsertRowid}`,
+        description: `Created the member ${full_name.trim()}.`,
+        departmentId: Number(department_id),
+      });
+
+      return result.lastInsertRowid;
+    })();
+
+    res.status(201).json(getMember(memberId));
   } catch (err) {
     if (err.code === "SQLITE_CONSTRAINT_UNIQUE") {
       return error(res, "A member with this email already exists.", 409);
@@ -141,11 +153,11 @@ router.put("/:id", allowRoles(LEADER, HR), (req, res) => {
   const linkedUser = db
     .prepare(
       `
-    SELECT r.name AS role
-    FROM users u
-    JOIN roles r ON r.id = u.role_id
-    WHERE u.member_id = ?
-  `,
+      SELECT r.name AS role
+      FROM users u
+      JOIN roles r ON r.id = u.role_id
+      WHERE u.member_id = ?
+    `,
     )
     .get(req.params.id);
 
@@ -161,24 +173,33 @@ router.put("/:id", allowRoles(LEADER, HR), (req, res) => {
   }
 
   try {
-    db.prepare(
-      `
-      UPDATE members
-      SET full_name = ?,
-          email = ?,
-          phone = ?,
-          department_id = ?,
-          status = ?
-      WHERE id = ?
-    `,
-    ).run(
-      fullName.trim(),
-      memberEmail.trim().toLowerCase(),
-      phoneNumber,
-      departmentId,
-      memberStatus,
-      req.params.id,
-    );
+    db.transaction(() => {
+      db.prepare(
+        `
+        UPDATE members
+        SET full_name = ?,
+            email = ?,
+            phone = ?,
+            department_id = ?,
+            status = ?
+        WHERE id = ?
+      `,
+      ).run(
+        fullName.trim(),
+        memberEmail.trim().toLowerCase(),
+        phoneNumber,
+        departmentId,
+        memberStatus,
+        req.params.id,
+      );
+
+      logActivity(req, {
+        action: "Updated",
+        target: `Member #${req.params.id}`,
+        description: `Updated the information of ${fullName.trim()}.`,
+        departmentId: departmentId === null ? null : Number(departmentId),
+      });
+    })();
 
     res.json(getMember(req.params.id));
   } catch (err) {
@@ -226,10 +247,19 @@ router.patch("/:id/status", allowRoles(LEADER, HR, MANAGER), (req, res) => {
     }
   }
 
-  db.prepare("UPDATE members SET status = ? WHERE id = ?").run(
-    status,
-    req.params.id,
-  );
+  db.transaction(() => {
+    db.prepare("UPDATE members SET status = ? WHERE id = ?").run(
+      status,
+      req.params.id,
+    );
+
+    logActivity(req, {
+      action: "Updated",
+      target: `Member #${member.id}`,
+      description: `${status === "active" ? "Activated" : "Deactivated"} ${member.full_name}.`,
+      departmentId: member.department_id,
+    });
+  })();
 
   res.json(getMember(req.params.id));
 });
@@ -255,7 +285,16 @@ router.delete("/:id", allowRoles(LEADER, HR), (req, res) => {
   }
 
   try {
-    db.prepare("DELETE FROM members WHERE id = ?").run(req.params.id);
+    db.transaction(() => {
+      db.prepare("DELETE FROM members WHERE id = ?").run(req.params.id);
+
+      logActivity(req, {
+        action: "Deleted",
+        target: `Member #${member.id}`,
+        description: `Deleted the member ${member.full_name}.`,
+        departmentId: member.department_id,
+      });
+    })();
 
     res.json({ message: "Member deleted." });
   } catch {

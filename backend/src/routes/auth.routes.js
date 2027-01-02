@@ -8,15 +8,15 @@ const router = express.Router();
 
 // Login
 router.post("/login", async (req, res) => {
-  const { username, password } = req.body ?? {};
+  const { email, password } = req.body ?? {};
 
   if (
-    typeof username !== "string" ||
-    !username.trim() ||
+    typeof email !== "string" ||
+    !email.trim() ||
     typeof password !== "string" ||
     !password
   ) {
-    return error(res, "Username and password are required.");
+    return error(res, "Email and password are required.");
   }
 
   const user = db
@@ -25,13 +25,14 @@ router.post("/login", async (req, res) => {
       SELECT u.*, r.name AS role_name
       FROM users u
       JOIN roles r ON r.id = u.role_id
-      WHERE u.username = ? AND u.is_active = 1
+      JOIN members m ON m.id = u.member_id
+      WHERE m.email = ? AND u.is_active = 1
     `,
     )
-    .get(username.trim());
+    .get(email.trim());
 
   if (!user || !(await bcrypt.compare(password, user.password_hash))) {
-    return error(res, "Invalid username or password.", 401);
+    return error(res, "Invalid email or password.", 401);
   }
 
   req.session.regenerate((err) => {
