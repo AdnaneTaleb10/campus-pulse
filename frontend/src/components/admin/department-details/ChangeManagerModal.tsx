@@ -124,8 +124,8 @@ export default function ChangeManagerModal({
 
           {/* Members table */}
           <div className="overflow-hidden rounded-xl border border-slate-200">
-            <div className="max-h-[280px] overflow-auto">
-              <table className="w-full min-w-[580px] text-left">
+            <div className="max-h-70 overflow-auto">
+              <table className="w-full min-w-145 text-left">
                 <thead className="sticky top-0 z-10 bg-slate-50">
                   <tr className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                     <th className="w-12 px-4 py-3">

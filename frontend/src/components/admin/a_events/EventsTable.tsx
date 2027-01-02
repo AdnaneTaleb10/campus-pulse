@@ -18,7 +18,7 @@ export default function EventsTable({
   return (
     <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[850px] text-center text-sm">
+        <table className="w-full min-w-212.5 text-center text-sm">
           <thead className="bg-gray-50 text-xs uppercase text-gray-500">
             <tr>
               <th className="px-6 py-4 font-semibold">Event</th>

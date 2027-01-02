@@ -1,5 +1,4 @@
 import { Activity, UserRound } from "lucide-react";
-
 import type { ActivityLog } from "../../../data/activityLogsData";
 
 type Props = {
@@ -27,13 +26,12 @@ function ActionBadge({ action }: { action: ActivityLog["action"] }) {
   );
 }
 
-export default function ActivityTable({ logs }: Props) {
+export default function ActivityTable({ logs = [] }: Props) {
   return (
     <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
       <div className="border-b border-gray-100 px-6 py-5">
         <div className="flex items-center gap-2">
           <Activity size={19} className="text-indigo-600" />
-
           <h2 className="font-semibold text-gray-900">Activity History</h2>
         </div>
 
@@ -43,7 +41,7 @@ export default function ActivityTable({ logs }: Props) {
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[900px] text-left text-sm">
+        <table className="w-full min-w-225 text-center text-sm">
           <thead className="bg-gray-50 text-xs uppercase text-gray-500">
             <tr>
               <th className="px-6 py-4 font-semibold">Actor</th>
@@ -58,7 +56,7 @@ export default function ActivityTable({ logs }: Props) {
             {logs.map((log) => (
               <tr key={log.id} className="transition hover:bg-gray-50">
                 <td className="px-6 py-4">
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center justify-center gap-3">
                     <div className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
                       <UserRound size={17} />
                     </div>
@@ -67,7 +65,6 @@ export default function ActivityTable({ logs }: Props) {
                       <p className="font-semibold text-gray-900">
                         {log.actorName}
                       </p>
-
                       <p className="mt-1 text-xs text-gray-500">
                         {log.actorRole}
                       </p>
@@ -81,8 +78,7 @@ export default function ActivityTable({ logs }: Props) {
 
                 <td className="px-6 py-4">
                   <p className="font-medium text-gray-900">{log.target}</p>
-
-                  <p className="mt-1 max-w-xs text-xs text-gray-500">
+                  <p className="mx-auto mt-1 max-w-xs text-xs text-gray-500">
                     {log.description}
                   </p>
                 </td>
@@ -93,7 +89,6 @@ export default function ActivityTable({ logs }: Props) {
 
                 <td className="px-6 py-4 text-gray-600">
                   <p>{new Date(log.createdAt).toLocaleDateString()}</p>
-
                   <p className="mt-1 text-xs text-gray-400">
                     {new Date(log.createdAt).toLocaleTimeString([], {
                       hour: "2-digit",
