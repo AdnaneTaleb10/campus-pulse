@@ -46,6 +46,13 @@ type MemberRecord = {
 
 type MemberFormData = Omit<MemberRecord, "id">;
 
+type Feedback = {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  onConfirm?: () => void;
+};
+
 const MEMBERS_PER_PAGE = 7;
 
 function toMemberRow(member: MemberRecord): Member {
@@ -88,12 +95,15 @@ function MemberDialog({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!formData.fullName.trim() || !formData.email.trim()) {
+    const fullName = formData.fullName.trim();
+    const email = formData.email.trim();
+
+    if (!fullName || !email) {
       setError("Full name and email are required.");
       return;
     }
 
-    if (!/\S+@\S+\.\S+/.test(formData.email)) {
+    if (!/\S+@\S+\.\S+/.test(email)) {
       setError("Please enter a valid email address.");
       return;
     }
@@ -105,8 +115,8 @@ function MemberDialog({
 
     onSave({
       ...formData,
-      fullName: formData.fullName.trim(),
-      email: formData.email.trim(),
+      fullName,
+      email,
       phone: formData.phone?.trim() || null,
     });
   }
@@ -148,10 +158,7 @@ function MemberDialog({
               type="text"
               value={formData.fullName}
               onChange={(event) =>
-                setFormData({
-                  ...formData,
-                  fullName: event.target.value,
-                })
+                setFormData({ ...formData, fullName: event.target.value })
               }
               placeholder="Enter full name"
               className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
@@ -167,10 +174,7 @@ function MemberDialog({
               type="email"
               value={formData.email}
               onChange={(event) =>
-                setFormData({
-                  ...formData,
-                  email: event.target.value,
-                })
+                setFormData({ ...formData, email: event.target.value })
               }
               placeholder="example@email.com"
               className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
@@ -186,10 +190,7 @@ function MemberDialog({
               type="tel"
               value={formData.phone ?? ""}
               onChange={(event) =>
-                setFormData({
-                  ...formData,
-                  phone: event.target.value,
-                })
+                setFormData({ ...formData, phone: event.target.value })
               }
               placeholder="Enter phone number"
               className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
@@ -259,7 +260,6 @@ export default function Members() {
   );
 
   const [users] = useLocalData<UserRecord[]>("users", initialUsers);
-
   const [departments] = useLocalData<Department[]>(
     "departments",
     initialDepartments,
@@ -279,17 +279,11 @@ export default function Members() {
   const [selectedMember, setSelectedMember] = useState<MemberRecord | null>(
     null,
   );
-
-  const [feedback, setFeedback] = useState<{
-    title: string;
-    message: string;
-    confirmLabel?: string;
-    onConfirm?: () => void;
-  } | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
 
   const isDepartmentManager = user.role === "Department Manager";
-
   const canManageMembers = user.role === "Club Leader" || user.role === "HR";
+  const canChangeMemberStatus = canManageMembers || isDepartmentManager;
 
   const visibleMembers = useMemo(() => {
     let result = members;
@@ -320,9 +314,9 @@ export default function Members() {
   ]);
 
   const filteredMembers = useMemo(() => {
-    return visibleMembers.filter((member) => {
-      const searchValue = search.toLowerCase();
+    const searchValue = search.toLowerCase();
 
+    return visibleMembers.filter((member) => {
       const matchesSearch =
         member.fullName.toLowerCase().includes(searchValue) ||
         member.email.toLowerCase().includes(searchValue) ||
@@ -345,7 +339,6 @@ export default function Members() {
   );
 
   const safeCurrentPage = Math.min(currentPage, totalPages);
-
   const startIndex = (safeCurrentPage - 1) * MEMBERS_PER_PAGE;
 
   const currentMembers = filteredMembers.slice(
@@ -364,14 +357,10 @@ export default function Members() {
   );
 
   const totalMembers = visibleMembers.length;
-
   const activeMembers = visibleMembers.filter(
     (member) => member.status === "active",
   ).length;
-
-  const inactiveMembers = visibleMembers.filter(
-    (member) => member.status === "inactive",
-  ).length;
+  const inactiveMembers = totalMembers - activeMembers;
 
   function getDepartmentName(departmentId: number | null) {
     if (departmentId === null) return "Not assigned";
@@ -423,11 +412,11 @@ export default function Members() {
     } else {
       const normalizedEmail = data.email.trim().toLowerCase();
 
-      if (
-        members.some(
-          (member) => member.email.trim().toLowerCase() === normalizedEmail,
-        )
-      ) {
+      const emailExists = members.some(
+        (member) => member.email.trim().toLowerCase() === normalizedEmail,
+      );
+
+      if (emailExists) {
         setFeedback({
           title: "Email already in use",
           message:
@@ -464,67 +453,77 @@ export default function Members() {
   }
 
   function handleToggleStatus(id: number) {
-    if (!canManageMembers) return;
-
-    setMemberRows((current) =>
-      current.map((member) =>
-        member.id === id
-          ? {
-              ...member,
-              status: member.status === "active" ? "inactive" : "active",
-            }
-          : member,
-      ),
-    );
+    if (!canChangeMemberStatus) return;
 
     const member = members.find((item) => item.id === id);
 
-    if (member) {
+    if (!member || member.role === "Department Manager") return;
+
+    if (isDepartmentManager && member.departmentId !== user.departmentId) {
+      return;
+    }
+
+    const isActive = member.status === "active";
+
+    const memberName = member.fullName;
+    const departmentId = member.departmentId;
+
+    function updateStatus() {
+      setMemberRows((current) =>
+        current.map((item) =>
+          item.id === id
+            ? { ...item, status: isActive ? "inactive" : "active" }
+            : item,
+        ),
+      );
+
       appendActivity({
         actorName: user.username,
         actorRole: user.role,
         action: "Updated",
-        target: `Member ${member.fullName}`,
-        description: `${member.status === "active" ? "Deactivated" : "Activated"} member ${member.fullName}.`,
-        departmentId: member.departmentId,
-        departmentName: getDepartmentName(member.departmentId),
+        target: `Member ${memberName}`,
+        description: `${isActive ? "Deactivated" : "Activated"} member ${memberName}.`,
+        departmentId,
+        departmentName: getDepartmentName(departmentId),
       });
     }
+
+    // Only deactivation requires confirmation.
+    if (!isActive) {
+      updateStatus();
+      return;
+    }
+
+    setFeedback({
+      title: "Deactivate member?",
+      message: `Are you sure you want to deactivate ${member.fullName}? They will be marked as inactive.`,
+      confirmLabel: "Deactivate member",
+      onConfirm: updateStatus,
+    });
   }
 
   function handleDeleteMember(id: number) {
     if (!canManageMembers) return;
 
-    const targetMember = members.find((member) => member.id === id);
+    const member = members.find((item) => item.id === id);
 
-    if (!targetMember) return;
-
-    if (targetMember.role === "Department Manager") {
-      setFeedback({
-        title: "Manager cannot be deleted here",
-        message:
-          "Change the department manager from the department page before deleting this member.",
-      });
-      return;
-    }
+    if (!member || member.role === "Department Manager") return;
 
     setFeedback({
       title: "Delete member?",
-      message: `Are you sure you want to delete ${targetMember.fullName}? This action cannot be undone.`,
+      message: `Are you sure you want to delete ${member.fullName}? This action cannot be undone.`,
       confirmLabel: "Delete member",
       onConfirm: () => {
-        setMemberRows((current) =>
-          current.filter((member) => member.id !== id),
-        );
+        setMemberRows((current) => current.filter((item) => item.id !== id));
 
         appendActivity({
           actorName: user.username,
           actorRole: user.role,
           action: "Deleted",
-          target: `Member ${targetMember.fullName}`,
-          description: `Deleted member ${targetMember.fullName}.`,
-          departmentId: targetMember.departmentId,
-          departmentName: getDepartmentName(targetMember.departmentId),
+          target: `Member ${member.fullName}`,
+          description: `Deleted member ${member.fullName}.`,
+          departmentId: member.departmentId,
+          departmentName: getDepartmentName(member.departmentId),
         });
       },
     });
@@ -540,7 +539,7 @@ export default function Members() {
 
           <p className="mt-1 text-sm text-slate-500">
             {isDepartmentManager
-              ? "View members belonging to your department."
+              ? "View and manage members belonging to your department."
               : "Manage all registered club members."}
           </p>
         </div>
@@ -560,10 +559,11 @@ export default function Members() {
         <div className="flex items-start gap-3 rounded-xl border border-indigo-100 bg-indigo-50 p-4">
           <Building2 size={21} className="mt-0.5 shrink-0 text-indigo-600" />
           <div>
-            <p className="font-semibold text-indigo-900">Read-only access</p>
+            <p className="font-semibold text-indigo-900">Department access</p>
             <p className="mt-1 text-sm text-indigo-700">
-              You can view members of your department. Member management actions
-              are not available for your role.
+              You can activate or deactivate regular members of your department.
+              Adding, editing, and deleting members are restricted to Club
+              Leader and HR.
             </p>
           </div>
         </div>
@@ -668,30 +668,27 @@ export default function Members() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-212.5 text-left">
+          <table className="w-full min-w-212.5 text-center">
             <thead className="bg-slate-50">
               <tr>
-                <th className="px-6 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Member
-                </th>
-                <th className="px-6 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Contact
-                </th>
-                <th className="px-6 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Department
-                </th>
-                <th className="px-6 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Role
-                </th>
-                <th className="px-6 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Joined Date
-                </th>
-                <th className="px-6 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Status
-                </th>
+                {[
+                  "Member",
+                  "Contact",
+                  "Department",
+                  "Role",
+                  "Joined Date",
+                  "Status",
+                ].map((heading) => (
+                  <th
+                    key={heading}
+                    className="px-6 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500"
+                  >
+                    {heading}
+                  </th>
+                ))}
 
-                {canManageMembers && (
-                  <th className="px-6 py-4 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">
+                {canChangeMemberStatus && (
+                  <th className="px-6 py-4 text-center text-xs font-semibold uppercase tracking-wider text-slate-500">
                     Actions
                   </th>
                 )}
@@ -699,100 +696,116 @@ export default function Members() {
             </thead>
 
             <tbody className="divide-y divide-slate-100">
-              {currentMembers.map((member) => (
-                <tr key={member.id} className="transition hover:bg-slate-50/70">
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-600">
-                        {member.fullName
-                          .split(" ")
-                          .map((part) => part[0])
-                          .slice(0, 2)
-                          .join("")
-                          .toUpperCase()}
-                      </div>
-                      <span className="font-semibold text-slate-800">
-                        {member.fullName}
-                      </span>
-                    </div>
-                  </td>
+              {currentMembers.map((member) => {
+                const isManager = member.role === "Department Manager";
 
-                  <td className="px-6 py-4">
-                    <div className="text-sm text-slate-700">{member.email}</div>
-                    <div className="mt-1 text-xs text-slate-400">
-                      {member.phone || "No phone"}
-                    </div>
-                  </td>
-
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-2 text-sm text-slate-600">
-                      <Building2 size={15} className="text-slate-400" />
-                      {getDepartmentName(member.departmentId)}
-                    </div>
-                  </td>
-
-                  <td className="px-6 py-4">
-                    <span className="inline-flex rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700">
-                      {member.role}
-                    </span>
-                  </td>
-
-                  <td className="px-6 py-4 text-sm text-slate-500">
-                    {member.joinedAt}
-                  </td>
-
-                  <td className="px-6 py-4">
-                    <span
-                      className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
-                        member.status === "active"
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-amber-50 text-amber-700"
-                      }`}
-                    >
-                      {member.status === "active" ? "Active" : "Inactive"}
-                    </span>
-                  </td>
-
-                  {canManageMembers && (
+                return (
+                  <tr
+                    key={member.id}
+                    className="transition hover:bg-slate-50/70"
+                  >
                     <td className="px-6 py-4">
-                      <div className="flex justify-end gap-1">
-                        <button
-                          onClick={() => openEditModal(member)}
-                          title="Edit member"
-                          className="rounded-lg p-2 text-indigo-600 hover:bg-indigo-50"
-                        >
-                          <Edit size={17} />
-                        </button>
-
-                        <button
-                          onClick={() => handleToggleStatus(member.id)}
-                          title={
-                            member.status === "active"
-                              ? "Deactivate member"
-                              : "Activate member"
-                          }
-                          className="rounded-lg p-2 text-amber-600 hover:bg-amber-50"
-                        >
-                          <Power size={17} />
-                        </button>
-
-                        <button
-                          onClick={() => handleDeleteMember(member.id)}
-                          title="Delete member"
-                          className="rounded-lg p-2 text-red-600 hover:bg-red-50"
-                        >
-                          <Trash2 size={17} />
-                        </button>
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-600">
+                          {member.fullName
+                            .split(" ")
+                            .map((part) => part[0])
+                            .slice(0, 2)
+                            .join("")
+                            .toUpperCase()}
+                        </div>
+                        <span className="font-semibold text-slate-800">
+                          {member.fullName}
+                        </span>
                       </div>
                     </td>
-                  )}
-                </tr>
-              ))}
+
+                    <td className="px-6 py-4">
+                      <div className="text-sm text-slate-700">
+                        {member.email}
+                      </div>
+                      <div className="mt-1 text-xs text-slate-400">
+                        {member.phone || "No phone"}
+                      </div>
+                    </td>
+
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-2 text-sm text-slate-600">
+                        <Building2 size={15} className="text-slate-400" />
+                        {getDepartmentName(member.departmentId)}
+                      </div>
+                    </td>
+
+                    <td className="px-6 py-4">
+                      <span className="inline-flex rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700">
+                        {member.role}
+                      </span>
+                    </td>
+
+                    <td className="px-6 py-4 text-sm text-slate-500">
+                      {member.joinedAt}
+                    </td>
+
+                    <td className="px-6 py-4">
+                      <span
+                        className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
+                          member.status === "active"
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-amber-50 text-amber-700"
+                        }`}
+                      >
+                        {member.status === "active" ? "Active" : "Inactive"}
+                      </span>
+                    </td>
+
+                    {canChangeMemberStatus && (
+                      <td className="px-6 py-4">
+                        <div className="flex justify-center gap-1">
+                          {canManageMembers && (
+                            <button
+                              onClick={() => openEditModal(member)}
+                              title="Edit member"
+                              className="rounded-lg p-2 text-indigo-600 hover:bg-indigo-50"
+                            >
+                              <Edit size={17} />
+                            </button>
+                          )}
+                          {!isManager && (
+                            <>
+                              <button
+                                onClick={() => handleToggleStatus(member.id)}
+                                title={
+                                  member.status === "active"
+                                    ? "Deactivate member"
+                                    : "Activate member"
+                                }
+                                className="rounded-lg p-2 text-amber-600 hover:bg-amber-50"
+                              >
+                                <Power size={17} />
+                              </button>
+
+                              {canManageMembers && (
+                                <button
+                                  onClick={() => handleDeleteMember(member.id)}
+                                  title="Delete member"
+                                  className="rounded-lg p-2 text-red-600 hover:bg-red-50"
+                                >
+                                  <Trash2 size={17} />
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
 
               {filteredMembers.length === 0 && (
                 <tr>
                   <td
-                    colSpan={canManageMembers ? 7 : 6}
+                    colSpan={canChangeMemberStatus ? 7 : 6}
                     className="px-6 py-12 text-center"
                   >
                     <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
@@ -846,6 +859,7 @@ export default function Members() {
                   {previousPage && page - previousPage > 1 && (
                     <span className="px-1 text-sm text-slate-400">...</span>
                   )}
+
                   <button
                     onClick={() => setCurrentPage(page)}
                     aria-current={safeCurrentPage === page ? "page" : undefined}

@@ -18,7 +18,7 @@ export default function EventsTable({
   return (
     <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[850px] text-left text-sm">
+        <table className="w-full min-w-[850px] text-center text-sm">
           <thead className="bg-gray-50 text-xs uppercase text-gray-500">
             <tr>
               <th className="px-6 py-4 font-semibold">Event</th>
@@ -26,7 +26,7 @@ export default function EventsTable({
               <th className="px-6 py-4 font-semibold">Date</th>
               <th className="px-6 py-4 font-semibold">Status</th>
               <th className="px-6 py-4 font-semibold">Capacity</th>
-              <th className="px-6 py-4 text-right font-semibold">Actions</th>
+              <th className="px-6 py-4 font-semibold">Actions</th>
             </tr>
           </thead>
 
@@ -59,7 +59,7 @@ export default function EventsTable({
                 </td>
 
                 <td className="px-6 py-4">
-                  <div className="flex justify-end gap-2">
+                  <div className="flex justify-center gap-2">
                     <button
                       type="button"
                       onClick={() => onEdit(event)}

@@ -48,7 +48,7 @@ export default function MembersTable({
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-left">
+          <table className="w-full text-center">
             <thead className="bg-gray-50 text-gray-500 text-xs uppercase">
               <tr>
                 <th className="px-5 py-4 font-semibold">Member</th>
@@ -57,9 +57,7 @@ export default function MembersTable({
                 <th className="px-5 py-4 font-semibold">Joined Date</th>
                 <th className="px-5 py-4 font-semibold">Status</th>
                 {(canEdit || canChangeStatus) && (
-                  <th className="px-5 py-4 font-semibold text-right">
-                    Actions
-                  </th>
+                  <th className="px-5 py-4 font-semibold">Actions</th>
                 )}
               </tr>
             </thead>
@@ -101,7 +99,7 @@ export default function MembersTable({
 
                   {(canEdit || canChangeStatus) && (
                     <td className="px-5 py-4">
-                      <div className="flex items-center justify-end gap-2">
+                      <div className="flex items-center justify-center gap-2">
                         {canEdit && (
                           <button
                             onClick={() => onEdit(member)}
