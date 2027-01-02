@@ -2,12 +2,52 @@ const express = require("express");
 const db = require("../db/database");
 const { allowRoles } = require("../middleware/auth");
 const { logActivity } = require("../utils/activityLogger");
-const { LEADER, HR, currentUser, error } = require("../utils/helpers");
+const { HR, currentUser, error } = require("../utils/helpers");
+
+const { offerUndo, UndoError } = require("../utils/undo");
 
 const router = express.Router();
 
+// Returns a rejected application to the pending list.
+function reopen(req, id) {
+  const application = db
+    .prepare("SELECT * FROM applications WHERE id = ?")
+    .get(id);
+
+  if (application?.status !== "rejected") {
+    throw new UndoError("This application has changed since.");
+  }
+
+  const newer = db
+    .prepare(
+      "SELECT 1 FROM applications WHERE email = ? AND status = 'pending'",
+    )
+    .get(application.email);
+
+  if (newer) {
+    throw new UndoError("This person has already applied again.");
+  }
+
+  db.prepare(
+    `
+    UPDATE applications
+    SET status = 'pending', reviewed_by = NULL, reviewed_at = NULL
+    WHERE id = ?
+  `,
+  ).run(id);
+  logActivity(req, {
+    action: "Restored",
+    target: `Application #${id}`,
+    description: `Undid the rejection of the application of ${application.full_name}.`,
+    departmentId: application.department_id,
+    notificationType: "application",
+  });
+
+  return `The application of ${application.full_name} is pending again.`;
+}
+
 // Get all applications
-router.get("/", allowRoles(LEADER, HR), (req, res) => {
+router.get("/", allowRoles(HR), (req, res) => {
   const applications = db
     .prepare(
       `
@@ -23,7 +63,7 @@ router.get("/", allowRoles(LEADER, HR), (req, res) => {
 });
 
 // Accept or reject an application
-router.patch("/:id/status", allowRoles(LEADER, HR), (req, res) => {
+router.patch("/:id/status", allowRoles(HR), (req, res) => {
   const { status, department_id } = req.body ?? {};
 
   if (!["accepted", "rejected"].includes(status)) {
@@ -129,6 +169,15 @@ router.patch("/:id/status", allowRoles(LEADER, HR), (req, res) => {
     res.json({
       message: `Application ${status}.`,
       ...(result.memberId !== null ? { memberId: result.memberId } : {}),
+      // Accepting creates a member, so only a rejection can be taken back.
+      ...(status === "rejected"
+        ? {
+            undo: offerUndo(req, {
+              roles: [HR],
+              reverse: (undoReq) => reopen(undoReq, Number(req.params.id)),
+            }),
+          }
+        : {}),
     });
   } catch (err) {
     if (err.message === "Application has an invalid department.") {

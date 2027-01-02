@@ -19,7 +19,11 @@ const {
   validEventCapacity,
 } = require("../utils/helpers");
 
+const { offerUndo, restoreRow, UndoError } = require("../utils/undo");
+
 const router = express.Router();
+
+const getRow = (id) => db.prepare("SELECT * FROM events WHERE id = ?").get(id);
 
 // Get events
 router.get("/", allowRoles(LEADER, MANAGER), (req, res) => {
@@ -205,6 +209,8 @@ router.put("/:id", allowRoles(LEADER, MANAGER), (req, res) => {
     summary = `Changed the status of the event ${title.trim()} from ${existing.status} to ${status}.`;
   }
 
+  const before = getRow(existing.id);
+
   db.transaction(() => {
     db.prepare(
       `
@@ -239,7 +245,41 @@ router.put("/:id", allowRoles(LEADER, MANAGER), (req, res) => {
     });
   })();
 
-  res.json(getEvent(req.params.id));
+  const after = getRow(existing.id);
+  const undo =
+    action === "Unpublished" &&
+    offerUndo(req, {
+      roles: [LEADER, MANAGER],
+      departmentId: isManager(req) ? before.department_id : null,
+      reverse: (undoReq) => {
+        const current = getRow(before.id);
+
+        if (JSON.stringify(current) !== JSON.stringify(after)) {
+          throw new UndoError("This event has changed since.");
+        }
+
+        db.prepare(
+          `
+          UPDATE events
+          SET title = @title, description = @description, category = @category,
+              event_date = @event_date, location = @location,
+              capacity = @capacity, status = @status,
+              department_id = @department_id
+          WHERE id = @id
+        `,
+        ).run(before);
+        logActivity(undoReq, {
+          action: "Restored",
+          target: `Event #${before.id}`,
+          description: `Undid the cancellation of the event ${before.title}.`,
+          departmentId: before.department_id,
+        });
+
+        return `${before.title} is no longer cancelled.`;
+      },
+    });
+
+  res.json({ ...getEvent(req.params.id), ...(undo ? { undo } : {}) });
 });
 
 // Delete event: Club Leader and Department Manager
@@ -254,6 +294,8 @@ router.delete("/:id", allowRoles(LEADER, MANAGER), (req, res) => {
     return error(res, "Access denied.", 403);
   }
 
+  const row = getRow(event.id);
+
   db.transaction(() => {
     db.prepare("DELETE FROM events WHERE id = ?").run(req.params.id);
 
@@ -265,7 +307,23 @@ router.delete("/:id", allowRoles(LEADER, MANAGER), (req, res) => {
     });
   })();
 
-  res.json({ message: "Event deleted." });
+  const undo = offerUndo(req, {
+    roles: [LEADER, MANAGER],
+    departmentId: isManager(req) ? row.department_id : null,
+    reverse: (undoReq) => {
+      restoreRow("events", row);
+      logActivity(undoReq, {
+        action: "Restored",
+        target: `Event #${row.id}`,
+        description: `Restored the deleted event ${row.title}.`,
+        departmentId: row.department_id,
+      });
+
+      return `${row.title} was restored.`;
+    },
+  });
+
+  res.json({ message: "Event deleted.", undo });
 });
 
 module.exports = router;

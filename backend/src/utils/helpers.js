@@ -70,7 +70,13 @@ const MEMBER_SELECT = `
       WHERE u.member_id = m.id
         AND u.is_active = 1
         AND r.name = 'Department Manager'
-    ) AS is_manager
+    ) AS is_manager,
+    (
+      SELECT r.name
+      FROM users u
+      JOIN roles r ON r.id = u.role_id
+      WHERE u.member_id = m.id
+    ) AS account_role
   FROM members m
   LEFT JOIN departments d ON d.id = m.department_id
 `;

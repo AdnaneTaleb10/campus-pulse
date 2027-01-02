@@ -8,6 +8,7 @@ const {
   HR,
   MANAGER,
   MEMBER_STATUSES,
+  isLeader,
   isManager,
   canManageDepartment,
   departmentScope,
@@ -18,7 +19,30 @@ const {
   validDepartmentId,
 } = require("../utils/helpers");
 
+const {
+  getAccount,
+  syncAccountStatus,
+} = require("../utils/accounts");
+const { offerUndo, restoreRow, UndoError } = require("../utils/undo");
+
 const router = express.Router();
+
+// The Club Leader signs in with this record: only they may change its email,
+// and deactivating it would lock the club out.
+function leaderProtection(req, member, { email, status }) {
+  if (member.account_role !== LEADER) return null;
+
+  if (email !== undefined && !isLeader(req)) {
+    const changed =
+      String(email).trim().toLowerCase() !== member.email.toLowerCase();
+
+    if (changed) return "Only the Club Leader can change their own email.";
+  }
+
+  return status === "inactive"
+    ? "The Club Leader cannot be deactivated."
+    : null;
+}
 
 // Get members
 router.get("/", (req, res) => {
@@ -116,6 +140,15 @@ router.put("/:id", allowRoles(LEADER, HR), (req, res) => {
 
   const { full_name, email, phone, department_id, status } = req.body ?? {};
 
+  const forbidden = leaderProtection(req, existing, {
+    email: email ?? undefined,
+    status,
+  });
+
+  if (forbidden) {
+    return error(res, forbidden, 403);
+  }
+
   const fullName = full_name ?? existing.full_name;
   const memberEmail = email ?? existing.email;
   const phoneNumber = phone ?? existing.phone;
@@ -143,22 +176,17 @@ router.put("/:id", allowRoles(LEADER, HR), (req, res) => {
   }
 
   // Only Club Leader and HR member records can have no department.
-  const linkedUser = db
-    .prepare(
-      `
-      SELECT r.name AS role
-      FROM users u
-      JOIN roles r ON r.id = u.role_id
-      WHERE u.member_id = ?
-    `,
-    )
-    .get(req.params.id);
+  const linkedUser = getAccount(req.params.id);
 
   if (
     departmentId === null &&
     (!linkedUser || ![LEADER, HR].includes(linkedUser.role))
   ) {
     return error(res, "This member must belong to a department.");
+  }
+
+  if (linkedUser?.role === HR && departmentId !== null) {
+    return error(res, "HR accounts cannot belong to a department.");
   }
 
   if (!MEMBER_STATUSES.includes(memberStatus)) {
@@ -179,12 +207,19 @@ router.put("/:id", allowRoles(LEADER, HR), (req, res) => {
       `,
       ).run(
         fullName.trim(),
-        memberEmail.trim().toLowerCase(),
+        // Left byte for byte for others: login matches it exactly.
+        existing.account_role === LEADER && !isLeader(req)
+          ? existing.email
+          : memberEmail.trim().toLowerCase(),
         phoneNumber,
         departmentId,
         memberStatus,
         req.params.id,
       );
+
+      if (memberStatus !== existing.status) {
+        syncAccountStatus(existing.id, memberStatus);
+      }
 
       logActivity(req, {
         action: "Updated",
@@ -222,29 +257,24 @@ router.patch("/:id/status", allowRoles(LEADER, HR, MANAGER), (req, res) => {
     return error(res, "Access denied.", 403);
   }
 
-  // Department Managers cannot change another manager's member record.
-  if (isManager(req)) {
-    const linkedManager = db
-      .prepare(
-        `
-        SELECT u.id
-        FROM users u
-        JOIN roles r ON r.id = u.role_id
-        WHERE u.member_id = ? AND r.name = ?
-      `,
-      )
-      .get(member.id, MANAGER);
-
-    if (linkedManager) {
-      return error(res, "You cannot change another manager's status.", 403);
-    }
+  // Status controls staff logins, so managers may only change regular members.
+  if (isManager(req) && member.account_role) {
+    return error(res, "You cannot change a staff member's status.", 403);
   }
 
-  db.transaction(() => {
+  const forbidden = leaderProtection(req, member, { status });
+
+  if (forbidden) {
+    return error(res, forbidden, 403);
+  }
+
+  const loginDisabled = db.transaction(() => {
     db.prepare("UPDATE members SET status = ? WHERE id = ?").run(
       status,
       req.params.id,
     );
+
+    const disabled = syncAccountStatus(member.id, status);
 
     logActivity(req, {
       action: "Updated",
@@ -252,9 +282,44 @@ router.patch("/:id/status", allowRoles(LEADER, HR, MANAGER), (req, res) => {
       description: `${status === "active" ? "Activated" : "Deactivated"} ${member.full_name}.`,
       departmentId: member.department_id,
     });
+
+    return disabled;
   })();
 
-  res.json(getMember(req.params.id));
+  const undo =
+    status === "inactive" &&
+    member.status === "active" &&
+    offerUndo(req, {
+      roles: [LEADER, HR, MANAGER],
+      departmentId: isManager(req) ? member.department_id : null,
+      reverse: (undoReq) => {
+        if (getMember(member.id)?.status !== "inactive") {
+          throw new UndoError("This member has changed since.");
+        }
+
+        db.prepare("UPDATE members SET status = 'active' WHERE id = ?").run(
+          member.id,
+        );
+        const disabled = syncAccountStatus(member.id, "active");
+
+        logActivity(undoReq, {
+          action: "Restored",
+          target: `Member #${member.id}`,
+          description: `Undid the deactivation of ${member.full_name}.`,
+          departmentId: member.department_id,
+        });
+
+        return disabled
+          ? `${member.full_name} is active again, but their staff login stays disabled.`
+          : `${member.full_name} is active again.`;
+      },
+    });
+
+  res.json({
+    ...getMember(req.params.id),
+    login_disabled: loginDisabled,
+    ...(undo ? { undo } : {}),
+  });
 });
 
 // Delete member: Club Leader and HR only
@@ -277,6 +342,8 @@ router.delete("/:id", allowRoles(LEADER, HR), (req, res) => {
     );
   }
 
+  const row = db.prepare("SELECT * FROM members WHERE id = ?").get(member.id);
+
   try {
     db.transaction(() => {
       db.prepare("DELETE FROM members WHERE id = ?").run(req.params.id);
@@ -289,7 +356,22 @@ router.delete("/:id", allowRoles(LEADER, HR), (req, res) => {
       });
     })();
 
-    res.json({ message: "Member deleted." });
+    const undo = offerUndo(req, {
+      roles: [LEADER, HR],
+      reverse: (undoReq) => {
+        restoreRow("members", row);
+        logActivity(undoReq, {
+          action: "Restored",
+          target: `Member #${row.id}`,
+          description: `Restored the deleted member ${row.full_name}.`,
+          departmentId: row.department_id,
+        });
+
+        return `${row.full_name} was restored.`;
+      },
+    });
+
+    res.json({ message: "Member deleted.", undo });
   } catch {
     return error(
       res,

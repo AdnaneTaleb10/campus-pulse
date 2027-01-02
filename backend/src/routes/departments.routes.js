@@ -11,6 +11,7 @@ const {
   error,
 } = require("../utils/helpers");
 const { assignManager, ManagerError } = require("../utils/managers");
+const { offerUndo, restoreRow } = require("../utils/undo");
 
 const router = express.Router();
 
@@ -201,6 +202,33 @@ router.delete("/:id", allowRoles(LEADER, HR), (req, res) => {
     );
   }
 
+  const inUse = db
+    .prepare(
+      `
+      SELECT 1 FROM events WHERE department_id = @id
+      UNION ALL
+      SELECT 1 FROM applications WHERE department_id = @id
+    `,
+    )
+    .get({ id: department.id });
+
+  if (inUse) {
+    return error(
+      res,
+      "Cannot delete a department that has events or applications.",
+      409,
+    );
+  }
+
+  // Deleting clears the department on its history, so remember what to relink.
+  const history = ["activity_logs", "notifications"].map((table) => ({
+    table,
+    ids: db
+      .prepare(`SELECT id FROM ${table} WHERE department_id = ?`)
+      .pluck()
+      .all(department.id),
+  }));
+
   db.transaction(() => {
     db.prepare("DELETE FROM departments WHERE id = ?").run(req.params.id);
 
@@ -212,7 +240,30 @@ router.delete("/:id", allowRoles(LEADER, HR), (req, res) => {
     });
   })();
 
-  res.json({ message: "Department deleted." });
+  const undo = offerUndo(req, {
+    roles: [LEADER, HR],
+    reverse: (undoReq) => {
+      restoreRow("departments", department);
+
+      for (const { table, ids } of history) {
+        const relink = db.prepare(
+          `UPDATE ${table} SET department_id = ? WHERE id = ?`,
+        );
+        ids.forEach((id) => relink.run(department.id, id));
+      }
+
+      logActivity(undoReq, {
+        action: "Restored",
+        target: `Department #${department.id}`,
+        description: `Restored the deleted department ${department.name}.`,
+        departmentId: department.id,
+      });
+
+      return `${department.name} was restored.`;
+    },
+  });
+
+  res.json({ message: "Department deleted.", undo });
 });
 
 module.exports = router;
