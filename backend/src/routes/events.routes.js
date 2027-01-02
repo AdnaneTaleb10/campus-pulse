@@ -69,8 +69,12 @@ router.post("/", allowRoles(LEADER, MANAGER), (req, res) => {
     return error(res, "Invalid event status.");
   }
 
-  if (!validEventCapacity(capacity)) {
-    return error(res, "Capacity must be a positive integer.");
+  if (
+    capacity === null ||
+    capacity === undefined ||
+    !validEventCapacity(capacity)
+  ) {
+    return error(res, "A valid event capacity is required.");
   }
 
   let departmentId = department_id ?? null;
@@ -105,7 +109,7 @@ router.post("/", allowRoles(LEADER, MANAGER), (req, res) => {
       category,
       event_date,
       location || null,
-      capacity ?? null,
+      capacity,
       status,
       departmentId,
       currentUser(req).id,
@@ -157,8 +161,12 @@ router.put("/:id", allowRoles(LEADER, MANAGER), (req, res) => {
     return error(res, "Invalid event status.");
   }
 
-  if (!validEventCapacity(capacity)) {
-    return error(res, "Capacity must be a positive integer.");
+  if (
+    capacity === null ||
+    capacity === undefined ||
+    !validEventCapacity(capacity)
+  ) {
+    return error(res, "A valid event capacity is required.");
   }
 
   if (isManager(req)) {
@@ -193,7 +201,7 @@ router.put("/:id", allowRoles(LEADER, MANAGER), (req, res) => {
     category,
     eventDate,
     location || null,
-    capacity ?? null,
+    capacity,
     status,
     departmentId,
     req.params.id,

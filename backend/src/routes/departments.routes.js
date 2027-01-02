@@ -94,19 +94,41 @@ router.put("/:id", allowRoles(LEADER, HR), (req, res) => {
 
 // Delete department
 router.delete("/:id", allowRoles(LEADER, HR), (req, res) => {
-  try {
-    const result = db
-      .prepare("DELETE FROM departments WHERE id = ?")
-      .run(req.params.id);
+  const department = db
+    .prepare("SELECT id FROM departments WHERE id = ?")
+    .get(req.params.id);
 
-    if (!result.changes) {
-      return error(res, "Department not found.", 404);
-    }
-
-    res.json({ message: "Department deleted." });
-  } catch {
-    return error(res, "Cannot delete a department that is in use.", 409);
+  if (!department) {
+    return error(res, "Department not found.", 404);
   }
+
+  const members = db
+    .prepare("SELECT id FROM members WHERE department_id = ?")
+    .get(req.params.id);
+
+  const managers = db
+    .prepare(
+      `
+      SELECT u.id
+      FROM users u
+      JOIN roles r ON r.id = u.role_id
+      WHERE u.department_id = ?
+        AND r.name = ?
+    `,
+    )
+    .get(req.params.id, "Department Manager");
+
+  if (members || managers) {
+    return error(
+      res,
+      "Cannot delete a department that has members or a manager.",
+      409,
+    );
+  }
+
+  db.prepare("DELETE FROM departments WHERE id = ?").run(req.params.id);
+
+  res.json({ message: "Department deleted." });
 });
 
 module.exports = router;

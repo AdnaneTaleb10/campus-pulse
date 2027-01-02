@@ -47,6 +47,15 @@ router.patch("/:id/status", allowRoles(LEADER, HR), (req, res) => {
     let memberId = null;
 
     if (status === "accepted") {
+      if (
+        !application.department_id ||
+        !db
+          .prepare("SELECT id FROM departments WHERE id = ?")
+          .get(application.department_id)
+      ) {
+        throw new Error("Application has an invalid department.");
+      }
+
       const existingMember = db
         .prepare("SELECT id FROM members WHERE email = ?")
         .get(application.email);
@@ -102,6 +111,10 @@ router.patch("/:id/status", allowRoles(LEADER, HR), (req, res) => {
       ...(result.memberId !== null ? { memberId: result.memberId } : {}),
     });
   } catch (err) {
+    if (err.message === "Application has an invalid department.") {
+      return error(res, err.message, 400);
+    }
+
     if (
       err.message.includes("UNIQUE constraint failed") ||
       err.message === "A member with this email already exists."

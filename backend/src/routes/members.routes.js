@@ -7,7 +7,6 @@ const {
   HR,
   MANAGER,
   MEMBER_STATUSES,
-  currentUser,
   isManager,
   canManageDepartment,
   departmentScope,
@@ -115,7 +114,10 @@ router.put("/:id", allowRoles(LEADER, HR), (req, res) => {
   const fullName = full_name ?? existing.full_name;
   const memberEmail = email ?? existing.email;
   const phoneNumber = phone ?? existing.phone;
-  const departmentId = department_id ?? existing.department_id;
+
+  const departmentId =
+    department_id === undefined ? existing.department_id : department_id;
+
   const memberStatus = status ?? existing.status;
 
   if (
@@ -133,6 +135,25 @@ router.put("/:id", allowRoles(LEADER, HR), (req, res) => {
 
   if (departmentId !== null && !departmentExists(departmentId)) {
     return error(res, "Department not found.", 404);
+  }
+
+  // Only Club Leader and HR member records can have no department.
+  const linkedUser = db
+    .prepare(
+      `
+    SELECT r.name AS role
+    FROM users u
+    JOIN roles r ON r.id = u.role_id
+    WHERE u.member_id = ?
+  `,
+    )
+    .get(req.params.id);
+
+  if (
+    departmentId === null &&
+    (!linkedUser || ![LEADER, HR].includes(linkedUser.role))
+  ) {
+    return error(res, "This member must belong to a department.");
   }
 
   if (!MEMBER_STATUSES.includes(memberStatus)) {

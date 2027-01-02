@@ -9,6 +9,12 @@ router.get("/", (req, res) => {
   const user = currentUser(req);
   const manager = user.role === MANAGER;
 
+  if (manager && !user.departmentId) {
+    return res.status(403).json({
+      message: "Your account is not assigned to a department.",
+    });
+  }
+
   const departmentFilter = manager ? " WHERE department_id = ?" : "";
   const params = manager ? [user.departmentId] : [];
 

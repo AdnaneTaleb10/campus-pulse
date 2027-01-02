@@ -13,7 +13,17 @@ router.get("/events", (req, res) => {
   const events = db
     .prepare(
       `
-      SELECT e.*, d.name AS department_name
+      SELECT
+        e.id,
+        e.title,
+        e.description,
+        e.category,
+        e.event_date,
+        e.location,
+        e.capacity,
+        e.status,
+        e.department_id,
+        d.name AS department_name
       FROM events e
       LEFT JOIN departments d ON d.id = e.department_id
       WHERE e.status != 'cancelled'
@@ -27,10 +37,24 @@ router.get("/events", (req, res) => {
 
 // Get a public event
 router.get("/events/:id", (req, res) => {
+  if (!validDepartmentId(req.params.id)) {
+    return error(res, "Invalid event ID.");
+  }
+
   const event = db
     .prepare(
       `
-      SELECT e.*, d.name AS department_name
+      SELECT
+        e.id,
+        e.title,
+        e.description,
+        e.category,
+        e.event_date,
+        e.location,
+        e.capacity,
+        e.status,
+        e.department_id,
+        d.name AS department_name
       FROM events e
       LEFT JOIN departments d ON d.id = e.department_id
       WHERE e.id = ? AND e.status != 'cancelled'
@@ -68,6 +92,18 @@ router.post("/applications", (req, res) => {
     return error(res, "Name, valid email and department are required.");
   }
 
+  if (phone !== undefined && phone !== null && typeof phone !== "string") {
+    return error(res, "Invalid phone number.");
+  }
+
+  if (
+    answers !== undefined &&
+    answers !== null &&
+    typeof answers !== "object"
+  ) {
+    return error(res, "Invalid application answers.");
+  }
+
   const normalizedEmail = email.trim().toLowerCase();
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
@@ -89,7 +125,7 @@ router.post("/applications", (req, res) => {
     .run(
       full_name.trim(),
       normalizedEmail,
-      phone || null,
+      phone?.trim() || null,
       Number(department_id),
       answers ? JSON.stringify(answers) : null,
     );
