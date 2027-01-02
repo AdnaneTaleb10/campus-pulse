@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
+import type { AdminUser } from "../../../layouts/admin/AdminLayout";
 import { initialNotifications } from "../../../data/notificationsData";
 import { useLocalData } from "../../../data/localStore";
 import type {
@@ -40,6 +41,10 @@ const typeConfig: Record<
   },
 };
 
+type Props = {
+  user: AdminUser;
+};
+
 function formatDate(date: string) {
   const value = new Date(date);
 
@@ -55,34 +60,39 @@ function formatDate(date: string) {
   });
 }
 
-export default function NotificationPopover() {
+export default function NotificationPopover({ user }: Props) {
   const [notifications, setNotifications] = useLocalData<Notification[]>(
     "notifications",
     initialNotifications,
   );
 
   const [isOpen, setIsOpen] = useState(false);
-
   const popoverRef = useRef<HTMLDivElement>(null);
-
   const navigate = useNavigate();
 
-  // Les quatre notifications les plus récentes
+  const visibleNotifications = useMemo(() => {
+    if (user.role !== "Department Manager") {
+      return notifications;
+    }
+
+    return notifications.filter(
+      (notification) => notification.departmentId === user.departmentId,
+    );
+  }, [notifications, user.departmentId, user.role]);
+
   const recentNotifications = useMemo(() => {
-    return [...notifications]
+    return [...visibleNotifications]
       .sort(
         (a, b) =>
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
       )
       .slice(0, 4);
-  }, [notifications]);
+  }, [visibleNotifications]);
 
-  // Nombre de notifications non lues
-  const unreadCount = notifications.filter(
+  const unreadCount = visibleNotifications.filter(
     (notification) => !notification.read,
   ).length;
 
-  // Marquer une notification comme lue
   const handleReadNotification = (id: number) => {
     setNotifications((current) =>
       current.map((notification) =>
@@ -91,7 +101,6 @@ export default function NotificationPopover() {
     );
   };
 
-  // Fermer le popover en cliquant à l'extérieur
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (
@@ -113,7 +122,6 @@ export default function NotificationPopover() {
 
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
-
       document.removeEventListener("keydown", handleEscape);
     };
   }, []);
@@ -125,7 +133,6 @@ export default function NotificationPopover() {
 
   return (
     <div className="relative" ref={popoverRef}>
-      {/* Notification icon */}
       <button
         type="button"
         onClick={() => setIsOpen((previous) => !previous)}
@@ -140,7 +147,6 @@ export default function NotificationPopover() {
       >
         <Bell size={20} />
 
-        {/* Red badge */}
         {unreadCount > 0 && (
           <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-red-500 px-1 text-[10px] font-bold text-white">
             {unreadCount > 9 ? "9+" : unreadCount}
@@ -148,16 +154,13 @@ export default function NotificationPopover() {
         )}
       </button>
 
-      {/* Notification popover */}
       {isOpen && (
-        <div className="fixed right-4 top-[88px] z-[100] w-[350px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl sm:right-6 sm:w-[390px]">
-          {/* Header */}
+        <div className="fixed right-4 top-22 z-100 w-87.5 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl sm:right-6 sm:w-97.5">
           <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
             <div>
               <h3 className="text-base font-bold text-slate-900">
                 Notifications
               </h3>
-
               <p className="mt-0.5 text-xs text-slate-500">
                 Your latest updates
               </p>
@@ -170,16 +173,13 @@ export default function NotificationPopover() {
             )}
           </div>
 
-          {/* Notifications list */}
-          <div className="max-h-[380px] overflow-y-auto">
+          <div className="max-h-95 overflow-y-auto">
             {recentNotifications.length === 0 ? (
               <div className="px-5 py-10 text-center">
                 <Bell size={28} className="mx-auto text-slate-300" />
-
                 <p className="mt-3 text-sm font-medium text-slate-600">
                   No notifications yet
                 </p>
-
                 <p className="mt-1 text-xs text-slate-400">
                   New updates will appear here.
                 </p>
@@ -187,7 +187,6 @@ export default function NotificationPopover() {
             ) : (
               recentNotifications.map((notification) => {
                 const config = typeConfig[notification.type];
-
                 const Icon = config.icon;
 
                 return (
@@ -199,14 +198,12 @@ export default function NotificationPopover() {
                       !notification.read ? "bg-indigo-50/30" : "bg-white"
                     }`}
                   >
-                    {/* Type icon */}
                     <div
                       className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${config.color}`}
                     >
                       <Icon size={19} />
                     </div>
 
-                    {/* Notification information */}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <h4
@@ -230,9 +227,7 @@ export default function NotificationPopover() {
 
                       <div className="mt-2 flex items-center gap-2 text-[11px] text-slate-400">
                         <span>{config.label}</span>
-
                         <span>•</span>
-
                         <span>{formatDate(notification.createdAt)}</span>
                       </div>
                     </div>
@@ -242,15 +237,16 @@ export default function NotificationPopover() {
             )}
           </div>
 
-          {/* View all */}
-          <button
-            type="button"
-            onClick={handleViewAll}
-            className="flex w-full items-center justify-center gap-2 border-t border-slate-100 bg-slate-50 px-5 py-3.5 text-sm font-semibold text-indigo-600 transition hover:bg-indigo-50"
-          >
-            View All
-            <ArrowRight size={16} />
-          </button>
+          {visibleNotifications.length > 0 && (
+            <button
+              type="button"
+              onClick={handleViewAll}
+              className="flex w-full items-center justify-center gap-2 border-t border-slate-100 bg-slate-50 px-5 py-3.5 text-sm font-semibold text-indigo-600 transition hover:bg-indigo-50"
+            >
+              View All
+              <ArrowRight size={16} />
+            </button>
+          )}
         </div>
       )}
     </div>

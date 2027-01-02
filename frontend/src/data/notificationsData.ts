@@ -9,6 +9,7 @@ export const initialNotifications: Notification[] = [
     type: "application",
     createdAt: "2026-12-31T10:30:00",
     read: false,
+    departmentId: 1,
   },
   {
     id: 2,
@@ -17,6 +18,7 @@ export const initialNotifications: Notification[] = [
     type: "application",
     createdAt: "2026-12-30T15:20:00",
     read: false,
+    departmentId: null,
   },
   {
     id: 3,
@@ -26,6 +28,7 @@ export const initialNotifications: Notification[] = [
     type: "inquiry",
     createdAt: "2026-12-30T11:00:00",
     read: true,
+    departmentId: null,
   },
   {
     id: 4,
@@ -35,6 +38,7 @@ export const initialNotifications: Notification[] = [
     type: "inquiry",
     createdAt: "2026-12-29T14:15:00",
     read: false,
+    departmentId: null,
   },
   {
     id: 5,
@@ -43,6 +47,7 @@ export const initialNotifications: Notification[] = [
     type: "system",
     createdAt: "2026-12-28T09:00:00",
     read: true,
+    departmentId: null,
   },
   {
     id: 6,
@@ -51,6 +56,7 @@ export const initialNotifications: Notification[] = [
     type: "application",
     createdAt: "2026-12-27T16:45:00",
     read: true,
+    departmentId: null,
   },
   {
     id: 7,
@@ -59,6 +65,7 @@ export const initialNotifications: Notification[] = [
     type: "system",
     createdAt: "2026-12-27T12:00:00",
     read: false,
+    departmentId: 1,
   },
   {
     id: 8,
@@ -68,6 +75,7 @@ export const initialNotifications: Notification[] = [
     type: "application",
     createdAt: "2026-12-30T09:40:00",
     read: false,
+    departmentId: 2,
   },
   {
     id: 9,
@@ -76,6 +84,7 @@ export const initialNotifications: Notification[] = [
     type: "application",
     createdAt: "2026-12-26T13:25:00",
     read: true,
+    departmentId: 3,
   },
   {
     id: 10,
@@ -85,6 +94,7 @@ export const initialNotifications: Notification[] = [
     type: "system",
     createdAt: "2026-12-25T10:10:00",
     read: false,
+    departmentId: 2,
   },
   {
     id: 11,
@@ -94,6 +104,7 @@ export const initialNotifications: Notification[] = [
     type: "application",
     createdAt: "2026-12-30T16:05:00",
     read: false,
+    departmentId: 4,
   },
   {
     id: 12,
@@ -102,6 +113,7 @@ export const initialNotifications: Notification[] = [
     type: "system",
     createdAt: "2026-12-24T08:45:00",
     read: true,
+    departmentId: null,
   },
   {
     id: 13,
@@ -111,6 +123,7 @@ export const initialNotifications: Notification[] = [
     type: "inquiry",
     createdAt: "2026-12-23T17:20:00",
     read: true,
+    departmentId: null,
   },
   {
     id: 14,
@@ -119,5 +132,6 @@ export const initialNotifications: Notification[] = [
     type: "system",
     createdAt: "2026-12-22T12:30:00",
     read: false,
+    departmentId: 3,
   },
 ];

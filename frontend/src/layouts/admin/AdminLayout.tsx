@@ -540,8 +540,8 @@ export default function AdminLayout() {
 
           {/* Notifications and role selector */}
           <div className="flex items-center gap-3">
-            <NotificationPopover />
-
+            <NotificationPopover user={user} />
+            
             <span className="hidden text-xs font-medium text-slate-500 sm:block">
               Test role:
             </span>

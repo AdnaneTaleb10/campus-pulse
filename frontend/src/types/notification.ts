@@ -7,4 +7,5 @@ export type Notification = {
   type: NotificationType;
   createdAt: string;
   read: boolean;
+  departmentId: number | null;
 };
