@@ -30,7 +30,7 @@ CampusPulse is a web application for managing a university scientific club. It p
 ### Public Website
 
 - **Home:** Introduction to the club and its activities.
-- **Events:** Browse and search published club events.
+- **A_Events:** Browse and search published club events.
 - **Event Details:** View event descriptions, categories, dates, locations, and organizing departments.
 - **Membership Applications:** Submit an application to join the club.
 

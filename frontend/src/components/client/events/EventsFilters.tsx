@@ -1,4 +1,5 @@
 import { Search } from "lucide-react";
+import FilterDropdown from "../../shared/FilterDropdown";
 
 const categories = [
   "Frontend",
@@ -45,28 +46,28 @@ function EventsFilters({
           />
         </div>
 
-        <select
+        <FilterDropdown
           value={category}
-          onChange={(event) => onCategoryChange(event.target.value)}
-          className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 outline-none focus:ring-2 focus:ring-primary md:w-auto"
-        >
-          <option value="">All Categories</option>
-          {categories.map((item) => (
-            <option key={item} value={item}>
-              {item}
-            </option>
-          ))}
-        </select>
+          onChange={onCategoryChange}
+          label="Category"
+          className="w-full md:w-44"
+          options={[
+            { label: "All Categories", value: "" },
+            ...categories.map((item) => ({ label: item, value: item })),
+          ]}
+        />
 
-        <select
+        <FilterDropdown
           value={status}
-          onChange={(event) => onStatusChange(event.target.value)}
-          className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 outline-none focus:ring-2 focus:ring-primary md:w-auto"
-        >
-          <option value="">All Events</option>
-          <option value="upcoming">Upcoming</option>
-          <option value="past">Past</option>
-        </select>
+          onChange={onStatusChange}
+          label="Event status"
+          className="w-full md:w-40"
+          options={[
+            { label: "All Events", value: "" },
+            { label: "Upcoming", value: "upcoming" },
+            { label: "Past", value: "past" },
+          ]}
+        />
       </div>
     </section>
   );
