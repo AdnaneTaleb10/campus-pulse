@@ -7,18 +7,19 @@ function ApplicationSuccess() {
       <CheckCircle size={64} className="mx-auto mb-6 text-green-600" />
 
       <h2 className="mb-3 text-2xl font-bold text-gray-800">
-        Application Submitted!
+        Application sent
       </h2>
 
       <p className="mb-8 text-gray-600">
-        Thank you for your interest. Our team will review your application.
+        Thank you. The club's HR team will read it. Until then, our events are a
+        good way to meet us.
       </p>
 
       <Link
-        to="/"
+        to="/events"
         className="inline-block rounded-lg bg-primary px-6 py-3 font-semibold text-white transition hover:bg-secondary"
       >
-        Back to Home
+        See our events
       </Link>
     </div>
   );

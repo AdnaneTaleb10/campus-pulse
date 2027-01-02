@@ -1,11 +1,6 @@
 import { useState, type FormEvent } from "react";
-import {
-  initialApplications,
-  type MembershipApplication,
-} from "../../../data/applicationsData";
-import { initialNotifications } from "../../../data/notificationsData";
-import { useLocalData } from "../../../data/localStore";
-import type { Notification } from "../../../types/notification";
+import { api } from "../../../api/client";
+import FormSelect from "../../shared/FormSelect";
 
 type Department = {
   id: number;
@@ -20,16 +15,7 @@ type ApplicationFormProps = {
 function ApplicationForm({ departments, onSuccess }: ApplicationFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-
-  const [applications, setApplications] = useLocalData<MembershipApplication[]>(
-    "applications",
-    initialApplications,
-  );
-
-  const [, setNotifications] = useLocalData<Notification[]>(
-    "notifications",
-    initialNotifications,
-  );
+  const [departmentId, setDepartmentId] = useState("");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -40,53 +26,19 @@ function ApplicationForm({ departments, onSuccess }: ApplicationFormProps) {
     setError("");
 
     try {
-      const email = String(formData.get("email")).trim().toLowerCase();
-
-      if (
-        applications.some(
-          (application) =>
-            application.email.toLowerCase() === email &&
-            application.status === "pending",
-        )
-      ) {
-        throw new Error("An application with this email is already pending.");
-      }
-
-      const nextId = Math.max(0, ...applications.map((item) => item.id)) + 1;
-      const departmentId = Number(formData.get("department_id"));
-      const fullName = String(formData.get("full_name")).trim();
-
-      setApplications((current) => [
-        {
-          id: nextId,
-          fullName,
-          email,
+      await api("/applications", {
+        method: "POST",
+        body: {
+          full_name: String(formData.get("full_name")).trim(),
+          email: String(formData.get("email")).trim().toLowerCase(),
           phone: String(formData.get("phone") || "").trim() || null,
-          departmentId,
-          answers: JSON.stringify({
+          department_id: Number(formData.get("department_id")),
+          answers: {
             motivation: formData.get("motivation"),
             skills: formData.get("skills"),
-          }),
-          status: "pending",
-          reviewedBy: null,
-          submittedAt: new Date().toISOString(),
-          reviewedAt: null,
+          },
         },
-        ...current,
-      ]);
-
-      setNotifications((current) => [
-        {
-          id: Math.max(0, ...current.map((item) => item.id)) + 1,
-          title: "New membership application",
-          message: `${fullName} submitted an application.`,
-          type: "application",
-          createdAt: new Date().toISOString(),
-          read: false,
-          departmentId,
-        },
-        ...current,
-      ]);
+      });
 
       onSuccess();
     } catch (error) {
@@ -158,22 +110,20 @@ function ApplicationForm({ departments, onSuccess }: ApplicationFormProps) {
         >
           Preferred Department
         </label>
-        <select
+        <FormSelect
           id="department_id"
           name="department_id"
+          label="Preferred Department"
           required
-          defaultValue=""
-          className={inputStyles}
-        >
-          <option value="" disabled>
-            Select a department
-          </option>
-          {departments.map((department) => (
-            <option key={department.id} value={department.id}>
-              {department.name}
-            </option>
-          ))}
-        </select>
+          value={departmentId}
+          onChange={setDepartmentId}
+          placeholder="Select a department"
+          className="mt-0 border-gray-300 text-base text-slate-900 focus-visible:ring-2 focus-visible:ring-primary/20"
+          options={departments.map((department) => ({
+            label: department.name,
+            value: String(department.id),
+          }))}
+        />
       </div>
 
       <div>
@@ -181,7 +131,7 @@ function ApplicationForm({ departments, onSuccess }: ApplicationFormProps) {
           htmlFor="motivation"
           className="mb-2 block font-medium text-gray-700"
         >
-          Why do you want to join our club?
+          What would you like to learn or build with us?
         </label>
         <textarea
           id="motivation"
@@ -189,7 +139,7 @@ function ApplicationForm({ departments, onSuccess }: ApplicationFormProps) {
           required
           rows={4}
           className={inputStyles}
-          placeholder="Tell us about your motivation..."
+          placeholder="A subject, a project, a question you keep coming back to"
         />
       </div>
 
@@ -198,7 +148,7 @@ function ApplicationForm({ departments, onSuccess }: ApplicationFormProps) {
           htmlFor="skills"
           className="mb-2 block font-medium text-gray-700"
         >
-          What are your skills or interests?
+          What do you already know or enjoy?
         </label>
         <textarea
           id="skills"
@@ -206,12 +156,17 @@ function ApplicationForm({ departments, onSuccess }: ApplicationFormProps) {
           required
           rows={4}
           className={inputStyles}
-          placeholder="Tell us about your skills and interests..."
+          placeholder="Courses, tools, hobbies. Starting from zero is fine too."
         />
       </div>
 
       {error && (
-        <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</p>
+        <p
+          role="alert"
+          className="rounded-lg bg-red-50 p-3 text-sm text-red-700"
+        >
+          {error}
+        </p>
       )}
 
       <button
@@ -219,7 +174,7 @@ function ApplicationForm({ departments, onSuccess }: ApplicationFormProps) {
         disabled={submitting}
         className="w-full rounded-lg bg-primary px-6 py-3 font-semibold text-white transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {submitting ? "Submitting..." : "Submit Application"}
+        {submitting ? "Sending..." : "Send application"}
       </button>
     </form>
   );

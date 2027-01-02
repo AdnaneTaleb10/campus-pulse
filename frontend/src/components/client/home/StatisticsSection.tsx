@@ -1,62 +1,53 @@
-import { Building2, CalendarDays, Sparkles, Users } from "lucide-react";
-import { useEvents } from "../../../data/eventsData";
-import { initialMembers } from "../../../data/ membersData";
-import { initialDepartments } from "../../../data/departmentsData";
-import { useLocalData } from "../../../data/localStore";
+import { useApi } from "../../../api/client";
+import { isCurrentEvent } from "../../../api/format";
+import type { Department, PublicEvent } from "../../../types/api";
 
 export default function StatisticsSection() {
-  const events = useEvents();
-  const [members] = useLocalData("members", initialMembers);
-  const [departments] = useLocalData("departments", initialDepartments);
+  const eventsRequest = useApi<PublicEvent[]>("/events");
+  const departmentsRequest = useApi<Department[]>("/departments");
+  const totalsRequest = useApi<{ activeMembers: number }>("/stats");
+  const requests = [eventsRequest, departmentsRequest, totalsRequest];
+  const failed = requests.some((request) => request.error);
+  const events = eventsRequest.data;
+
   const stats = [
+    { value: totalsRequest.data?.activeMembers, label: "active members" },
+    { value: departmentsRequest.data?.length, label: "departments" },
+    { value: events?.length, label: "events organised" },
     {
-      value: String(departments.length),
-      label: "Departments",
-      icon: Building2,
-    },
-    {
-      value: String(
-        events.filter((event) => event.status !== "cancelled").length,
-      ),
-      label: "Events",
-      icon: CalendarDays,
-    },
-    {
-      value: String(
-        members.filter((member) => member.status === "active").length,
-      ),
-      label: "Active members",
-      icon: Users,
-    },
-    {
-      value: String(
-        events.filter((event) => event.status === "upcoming").length,
-      ),
-      label: "Upcoming events",
-      icon: Sparkles,
+      value: events?.filter(isCurrentEvent).length,
+      label: "coming up or under way",
     },
   ];
 
   return (
-    <section className="relative z-10 -mt-7 bg-gray-50 pb-8">
-      <div className="mx-auto grid max-w-7xl grid-cols-2 gap-3 px-4 sm:gap-5 sm:px-6 md:grid-cols-4 lg:px-8">
-        {stats.map(({ value, label, icon: Icon }) => (
-          <article
-            key={label}
-            className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-lg shadow-slate-900/5 sm:p-6"
-          >
-            <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-primary sm:h-11 sm:w-11">
-              <Icon size={21} />
-            </div>
-            <p className="text-2xl font-bold tracking-tight text-dark sm:text-3xl">
-              {value}
-            </p>
-            <p className="mt-1 text-xs font-medium text-slate-500 sm:text-sm">
-              {label}
-            </p>
-          </article>
+    <section aria-label="The club in numbers" className="bg-dark text-white">
+      <dl className="mx-auto grid max-w-7xl grid-cols-2 border-t border-white/15 px-4 sm:px-6 md:grid-cols-4 lg:px-8">
+        {stats.map(({ value, label }) => (
+          <div key={label} className="flex flex-col-reverse py-7 pr-4">
+            <dt className="text-sm text-indigo-200">{label}</dt>
+            <dd
+              data-stat
+              className="font-display text-4xl font-bold tabular-nums text-accent"
+            >
+              {value ?? "–"}
+            </dd>
+          </div>
         ))}
-      </div>
+      </dl>
+
+      {failed && (
+        <p role="alert" className="pb-6 text-center text-sm text-red-200">
+          Some statistics couldn't be loaded.{" "}
+          <button
+            type="button"
+            onClick={() => requests.forEach((request) => request.reload())}
+            className="font-semibold underline"
+          >
+            Retry
+          </button>
+        </p>
+      )}
     </section>
   );
 }

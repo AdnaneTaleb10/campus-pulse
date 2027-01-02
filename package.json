@@ -1,5 +1,5 @@
 {
-  "name": "campus-pulse",
+  "name": "codecraft",
   "version": "1.0.0",
   "description": "Event and Club Management Platform for Campus Communities",
   "main": "index.js",
@@ -7,7 +7,12 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node backend/src/server.js",
     "dev": "nodemon backend/src/server.js",
-    "seed:admin": "node backend/src/db/seed-admin.js"
+    "db:init": "node backend/src/db/init.js",
+    "db:backup": "node backend/src/db/backup.js",
+    "predb:seed": "npm run db:backup --silent",
+    "db:seed": "node backend/src/db/seed.js",
+    "seed:admin": "node backend/src/db/seed-admin.js",
+    "reset:password": "node backend/src/db/reset-password.js"
   },
   "repository": {
     "type": "git",

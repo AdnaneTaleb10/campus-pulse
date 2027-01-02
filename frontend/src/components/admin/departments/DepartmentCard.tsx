@@ -1,63 +1,80 @@
-import { Building2, Eye, Pencil } from "lucide-react";
-import type { Department } from "../../../data/departmentsData";
+import { Pencil, Trash2 } from "lucide-react";
+import { Link } from "react-router-dom";
+import type { Department } from "../../../types/api";
+import CoverImage from "../../client/CoverImage";
+import { departmentCover } from "../../client/covers";
+import { card, iconButton, iconButtonDanger, textLink } from "../shared/styles";
 
 type Props = {
   department: Department;
-  canView: boolean;
   canEdit: boolean;
-  onView: (department: Department) => void;
   onEdit: (department: Department) => void;
+  onDelete: (department: Department) => void;
 };
 
+/** The public department card, with its manager and actions below the image. */
 export default function DepartmentCard({
   department,
-  canView,
   canEdit,
-  onView,
   onEdit,
+  onDelete,
 }: Props) {
+  const { id, name, description, manager_name } = department;
+
   return (
-    <div className="group rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
-      <div className="flex items-start justify-between">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-          <Building2 size={24} />
+    <li className={`flex flex-col overflow-hidden ${card}`}>
+      <div className="relative isolate flex min-h-48 flex-1 flex-col justify-end p-5 text-white">
+        <div className="absolute inset-0 -z-10">
+          <CoverImage src={departmentCover(name, description)} />
+          <div className="absolute inset-0 bg-linear-to-t from-dark via-dark/80 to-dark/20" />
         </div>
-        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-500">
-          ID #{department.id}
-        </span>
+        <h2 className="font-display text-xl font-bold">{name}</h2>
+        <p className="mt-1.5 line-clamp-3 text-sm leading-6 text-indigo-100">
+          {description || "No description provided."}
+        </p>
       </div>
 
-      <h3 className="mt-5 text-lg font-bold text-slate-900">
-        {department.name}
-      </h3>
+      <div className="flex items-center justify-between gap-3 py-3 pl-5 pr-3">
+        <p className="min-w-0 text-sm text-slate-600">
+          Manager:{" "}
+          <span className="font-medium text-dark">
+            {manager_name ?? "not assigned"}
+          </span>
+        </p>
 
-      <p className="mt-2 min-h-12 text-sm leading-6 text-slate-500">
-        {department.description || "No description provided."}
-      </p>
-
-      <div className="mt-6 flex items-center gap-2 border-t border-slate-100 pt-4">
-        {canView && (
-          <button
-            type="button"
-            onClick={() => onView(department)}
-            className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-indigo-50 hover:text-indigo-700"
+        <div className="flex shrink-0 items-center">
+          <Link
+            to={`/admin/departments/${id}`}
+            aria-label={`View ${name}`}
+            className={`px-2 py-2 text-sm ${textLink}`}
           >
-            <Eye size={16} />
             View
-          </button>
-        )}
+          </Link>
 
-        {canEdit && (
-          <button
-            type="button"
-            onClick={() => onEdit(department)}
-            className="flex items-center justify-center gap-2 rounded-lg bg-indigo-50 px-3 py-2.5 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-100"
-          >
-            <Pencil size={16} />
-            Edit
-          </button>
-        )}
+          {canEdit && (
+            <>
+              <button
+                type="button"
+                onClick={() => onEdit(department)}
+                title="Edit department"
+                aria-label={`Edit ${name}`}
+                className={iconButton}
+              >
+                <Pencil size={17} />
+              </button>
+              <button
+                type="button"
+                onClick={() => onDelete(department)}
+                title="Delete department"
+                aria-label={`Delete ${name}`}
+                className={iconButtonDanger}
+              >
+                <Trash2 size={17} />
+              </button>
+            </>
+          )}
+        </div>
       </div>
-    </div>
+    </li>
   );
 }

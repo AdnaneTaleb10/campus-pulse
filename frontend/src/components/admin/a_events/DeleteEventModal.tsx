@@ -1,5 +1,5 @@
 import { AlertTriangle } from "lucide-react";
-import type { ClubEvent } from "../../../data/eventsData";
+import type { ClubEvent } from "../../../types/api";
 
 type Props = {
   event: ClubEvent;

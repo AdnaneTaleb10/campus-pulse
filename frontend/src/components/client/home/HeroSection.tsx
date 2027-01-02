@@ -1,57 +1,42 @@
-import { ArrowRight, CalendarDays, Sparkles } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
-import campusHero from "../../../assets/images/campus-hero.png";
+import team from "../../../assets/images/site/team.webp";
+import CoverImage from "../CoverImage";
 
 function HeroSection() {
   return (
-    <section
-      className="relative isolate flex min-h-[620px] items-center overflow-hidden bg-dark bg-cover bg-center"
-      style={{ backgroundImage: `url(${campusHero})` }}
-    >
-      <div className="absolute inset-0 -z-10 bg-linear-to-br from-dark/90 via-dark/75 to-primary/55" />
-      <div className="absolute -left-28 top-12 -z-10 h-80 w-80 rounded-full bg-primary/30 blur-3xl" />
-      <div className="absolute -bottom-40 right-0 -z-10 h-96 w-96 rounded-full bg-secondary/30 blur-3xl" />
-
-      <div className="mx-auto w-full max-w-7xl px-4 py-24 sm:px-6 lg:px-8">
-        <div className="max-w-3xl">
-          <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold text-indigo-100 shadow-sm backdrop-blur-sm">
-            <Sparkles size={16} className="text-violet-200" />
-            Your campus, connected
-          </div>
-
-          <h1 className="mb-6 text-4xl font-bold leading-tight tracking-tight text-white sm:text-5xl md:text-6xl">
-            Discover campus life
-            <span className="mt-1 block bg-linear-to-r from-indigo-200 to-violet-200 bg-clip-text text-transparent">
-              like never before.
-            </span>
-          </h1>
-
-          <p className="mb-9 max-w-2xl text-lg leading-8 text-slate-200 sm:text-xl">
-            Explore events, find student clubs, and meet the people building
-            your university community.
-          </p>
-
-          <div className="flex flex-wrap gap-3">
-            <Link
-              to="/events"
-              className="inline-flex items-center gap-2 rounded-xl bg-linear-to-r from-primary to-secondary px-6 py-3.5 font-semibold text-white shadow-lg shadow-indigo-950/20 transition hover:-translate-y-0.5 hover:shadow-xl focus:outline-none focus:ring-4 focus:ring-indigo-300/50"
-            >
-              <CalendarDays size={18} />
-              Explore Events
-              <ArrowRight size={17} />
-            </Link>
-
-            <Link
-              to="/apply"
-              className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-6 py-3.5 font-semibold text-white backdrop-blur-sm transition hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white/30"
-            >
-              Join Our Club
-            </Link>
-          </div>
-        </div>
+    <section className="relative isolate bg-dark text-white">
+      <div className="absolute inset-0 -z-10">
+        <CoverImage src={team} eager className="object-[60%_center]" />
+        <div className="absolute inset-0 bg-linear-to-t from-dark via-dark/75 to-dark/40 lg:bg-linear-to-r lg:from-dark lg:via-dark/80 lg:to-dark/10" />
       </div>
 
-      <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-24 bg-linear-to-t from-gray-50 to-transparent" />
+      <div className="mx-auto flex min-h-[34rem] max-w-7xl flex-col justify-center px-4 py-20 sm:px-6 lg:min-h-[38rem] lg:px-8">
+        <h1 className="font-display max-w-2xl text-4xl font-bold leading-[1.08] text-balance sm:text-5xl lg:text-6xl">
+          Curious about how things work? Build them with us.
+        </h1>
+
+        <p className="mt-6 max-w-xl text-lg leading-8 text-indigo-100">
+          CodeCraft is the university's scientific club. We explore
+          programming, engineering and research together, through workshops,
+          projects and events run by students.
+        </p>
+
+        <div className="mt-9 flex flex-wrap gap-3">
+          <Link
+            to="/apply"
+            className="inline-flex items-center gap-2 rounded-lg bg-accent px-6 py-3.5 font-semibold text-dark transition hover:bg-amber-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            Join the club <ArrowRight size={18} />
+          </Link>
+          <Link
+            to="/events"
+            className="inline-flex items-center rounded-lg border border-white/40 bg-dark/30 px-6 py-3.5 font-semibold transition hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            See our events
+          </Link>
+        </div>
+      </div>
     </section>
   );
 }

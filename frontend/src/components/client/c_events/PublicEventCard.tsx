@@ -1,60 +1,89 @@
-import { CalendarDays, Clock, MapPin, Users } from "lucide-react";
-import type { ClubEvent } from "../../../data/eventsData";
+import { CalendarDays, MapPin, Users } from "lucide-react";
+import { Link } from "react-router-dom";
+import { formatEventDate, formatEventTime } from "../../../api/format";
+import type { PublicEvent } from "../../../types/api";
+import CoverImage from "../CoverImage";
+import { eventCover } from "../covers";
 
 type Props = {
-  event: ClubEvent;
+  event: PublicEvent;
+};
+
+const statusLabels: Partial<Record<PublicEvent["status"], string>> = {
+  ongoing: "Happening now",
+  completed: "Finished",
 };
 
 export default function PublicEventCard({ event }: Props) {
-  const date = new Date(event.eventDate);
+  const time = formatEventTime(event.event_date);
+  const statusLabel = statusLabels[event.status];
 
   return (
-    <article className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
-      <div className="flex h-40 items-center justify-center bg-gradient-to-br from-indigo-500 to-violet-600">
-        <CalendarDays size={52} className="text-white opacity-90" />
+    <article className="group relative flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition hover:border-indigo-300 hover:shadow-lg">
+      <div className="relative h-44 overflow-hidden">
+        <CoverImage
+          src={eventCover(event)}
+          className="transition duration-500 group-hover:scale-105"
+        />
+        {statusLabel && (
+          <span
+            className={`absolute left-4 top-4 rounded-md px-2.5 py-1 text-xs font-semibold ${
+              event.status === "ongoing"
+                ? "bg-accent text-dark"
+                : "bg-white text-slate-700"
+            }`}
+          >
+            {statusLabel}
+          </span>
+        )}
       </div>
 
-      <div className="p-6">
-        <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-600">
-          {event.category}
-        </span>
-
-        <h2 className="mt-4 text-xl font-bold text-gray-900">{event.title}</h2>
-
-        <p className="mt-2 line-clamp-3 text-sm leading-6 text-gray-500">
-          {event.description}
+      <div className="flex flex-1 flex-col p-5">
+        <p className="text-sm font-medium text-primary">
+          {event.category === event.department_name
+            ? event.category
+            : `${event.category}, ${event.department_name ?? "whole club"}`}
         </p>
 
-        <div className="mt-5 space-y-3 border-t border-gray-100 pt-4 text-sm text-gray-600">
-          <div className="flex items-center gap-2">
-            <CalendarDays size={17} className="text-indigo-500" />
-            {date.toLocaleDateString("en-US", {
+        <h3 className="font-display mt-1.5 text-xl font-bold leading-snug text-dark">
+          {/* The link covers the whole card. */}
+          <Link
+            to={`/events/${event.id}`}
+            className="after:absolute after:inset-0"
+          >
+            {event.title}
+          </Link>
+        </h3>
+
+        {event.description && (
+          <p className="mt-2 line-clamp-3 text-sm leading-6 text-slate-600">
+            {event.description}
+          </p>
+        )}
+
+        <ul className="mt-auto space-y-2 pt-5 text-sm text-slate-600">
+          <li className="flex items-center gap-2.5">
+            <CalendarDays size={16} className="shrink-0 text-slate-400" />
+            {formatEventDate(event.event_date, {
               day: "numeric",
               month: "long",
               year: "numeric",
             })}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Clock size={17} className="text-indigo-500" />
-            {date.toLocaleTimeString("en-US", {
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <MapPin size={17} className="text-indigo-500" />
-            {event.location}
-          </div>
-
-          {event.capacity !== null && (
-            <div className="flex items-center gap-2">
-              <Users size={17} className="text-indigo-500" />
-              Capacity: {event.capacity} people
-            </div>
+            {time && `, ${time}`}
+          </li>
+          {event.location && (
+            <li className="flex items-center gap-2.5">
+              <MapPin size={16} className="shrink-0 text-slate-400" />
+              {event.location}
+            </li>
           )}
-        </div>
+          {event.capacity !== null && (
+            <li className="flex items-center gap-2.5">
+              <Users size={16} className="shrink-0 text-slate-400" />
+              {event.capacity} places
+            </li>
+          )}
+        </ul>
       </div>
     </article>
   );

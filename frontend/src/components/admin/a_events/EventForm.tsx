@@ -1,19 +1,27 @@
 import { useState } from "react";
-import { initialDepartments } from "../../../data/departmentsData";
-import { useLocalData } from "../../../data/localStore";
+import { errorMessage } from "../../../api/client";
+import FormSelect from "../../shared/FormSelect";
+import {
+  buttonPrimary,
+  buttonSecondary,
+  fieldLabel,
+  formError,
+  input,
+} from "../shared/styles";
 import type {
   ClubEvent,
+  Department,
   EventCategory,
+  EventInput,
   EventStatus,
-} from "../../../data/eventsData";
-
-export type EventFormData = Omit<ClubEvent, "id" | "createdAt" | "createdBy">;
+} from "../../../types/api";
 
 type Props = {
   initialEvent?: ClubEvent | null;
+  departments: Department[];
   departmentId: number | null;
   canChooseDepartment: boolean;
-  onSubmit: (data: EventFormData) => void;
+  onSubmit: (data: EventInput) => Promise<void>;
   onCancel: () => void;
 };
 
@@ -27,6 +35,8 @@ const categories: EventCategory[] = [
   "Cybersecurity",
 ];
 
+const CLUB_WIDE = "club-wide";
+
 const statuses: EventStatus[] = [
   "upcoming",
   "ongoing",
@@ -36,12 +46,16 @@ const statuses: EventStatus[] = [
 
 export default function EventForm({
   initialEvent,
+  departments,
   departmentId,
   canChooseDepartment,
   onSubmit,
   onCancel,
 }: Props) {
-  const [departments] = useLocalData("departments", initialDepartments);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  // Events may be club-wide; editing one shouldn't force a department on it.
+  const isClubWide = initialEvent?.department_id === null;
   const [title, setTitle] = useState(initialEvent?.title ?? "");
   const [description, setDescription] = useState(
     initialEvent?.description ?? "",
@@ -49,7 +63,12 @@ export default function EventForm({
   const [category, setCategory] = useState<EventCategory>(
     initialEvent?.category ?? "Frontend",
   );
-  const [eventDate, setEventDate] = useState(initialEvent?.eventDate ?? "");
+  // The input needs a time, which date-only events don't have.
+  const [eventDate, setEventDate] = useState(() => {
+    const date = initialEvent?.event_date ?? "";
+
+    return date.length === 10 ? `${date}T00:00` : date.slice(0, 16);
+  });
   const [location, setLocation] = useState(initialEvent?.location ?? "");
   const [capacity, setCapacity] = useState(
     initialEvent?.capacity?.toString() ?? "",
@@ -57,168 +76,186 @@ export default function EventForm({
   const [status, setStatus] = useState<EventStatus>(
     initialEvent?.status ?? "upcoming",
   );
-  const [selectedDepartment, setSelectedDepartment] = useState(
-    initialEvent?.departmentId ?? departmentId ?? "",
+  const [selectedDepartment, setSelectedDepartment] = useState<number | "">(
+    initialEvent?.department_id ?? departmentId ?? "",
   );
 
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
     const finalDepartmentId = canChooseDepartment
-      ? Number(selectedDepartment)
+      ? Number(selectedDepartment) || null
       : departmentId;
 
-    if (!finalDepartmentId) {
+    if (!finalDepartmentId && !isClubWide) {
+      setError("Select a department.");
       return;
     }
 
-    onSubmit({
-      title: title.trim(),
-      description: description.trim(),
-      category,
-      eventDate,
-      location: location.trim(),
-      capacity: capacity ? Number(capacity) : null,
-      status,
-      departmentId: finalDepartmentId,
-    });
+    if (!Number.isInteger(Number(capacity)) || Number(capacity) < 1) {
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+
+    try {
+      await onSubmit({
+        title: title.trim(),
+        description: description.trim(),
+        category,
+        event_date: eventDate,
+        location: location.trim(),
+        capacity: Number(capacity),
+        status,
+        department_id: finalDepartmentId,
+      });
+    } catch (err) {
+      setError(errorMessage(err));
+      setSaving(false);
+    }
   }
-
-  const inputClass =
-    "mt-2 w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100";
-
-  const labelClass = "text-sm font-medium text-gray-700";
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
-      <div>
-        <label className={labelClass}>Event title *</label>
+      <label className={fieldLabel}>
+        Event title *
         <input
           required
           maxLength={150}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Enter event title"
-          className={inputClass}
+          className={input}
         />
-      </div>
+      </label>
 
-      <div>
-        <label className={labelClass}>Description</label>
+      <label className={fieldLabel}>
+        Description
         <textarea
           rows={4}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder="Describe the event..."
-          className={inputClass}
+          placeholder="What will happen, and who is it for?"
+          className={input}
         />
-      </div>
+      </label>
 
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
-          <label className={labelClass}>Category *</label>
-          <select
+          <label className={fieldLabel}>Category *</label>
+          <FormSelect
+            label="Category"
             value={category}
-            onChange={(e) => setCategory(e.target.value as EventCategory)}
-            className={inputClass}
-          >
-            {categories.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
+            onChange={(value) => setCategory(value as EventCategory)}
+            options={categories.map((item) => ({ label: item, value: item }))}
+          />
         </div>
 
         <div>
-          <label className={labelClass}>Status *</label>
-          <select
+          <label className={fieldLabel}>Status *</label>
+          <FormSelect
+            label="Status"
             value={status}
-            onChange={(e) => setStatus(e.target.value as EventStatus)}
-            className={inputClass}
-          >
-            {statuses.map((item) => (
-              <option key={item} value={item}>
-                {item.charAt(0).toUpperCase() + item.slice(1)}
-              </option>
-            ))}
-          </select>
+            onChange={(value) => setStatus(value as EventStatus)}
+            options={statuses.map((item) => ({
+              label: item.charAt(0).toUpperCase() + item.slice(1),
+              value: item,
+            }))}
+          />
         </div>
       </div>
 
-      <div>
-        <label className={labelClass}>Event date *</label>
+      <label className={fieldLabel}>
+        Event date *
         <input
           required
           type="datetime-local"
           value={eventDate}
           onChange={(e) => setEventDate(e.target.value)}
-          className={inputClass}
+          className={input}
         />
-      </div>
+      </label>
 
       <div className="grid gap-5 sm:grid-cols-2">
-        <div>
-          <label className={labelClass}>Location *</label>
+        <label className={fieldLabel}>
+          Location *
           <input
             required
             value={location}
             onChange={(e) => setLocation(e.target.value)}
             placeholder="Event location"
-            className={inputClass}
+            className={input}
           />
-        </div>
+        </label>
 
-        <div>
-          <label className={labelClass}>Capacity</label>
+        <label className={fieldLabel}>
+          Places *
           <input
+            required
             type="number"
             min="1"
             step="1"
             value={capacity}
             onChange={(e) => setCapacity(e.target.value)}
-            placeholder="Optional"
-            className={inputClass}
+            placeholder="Number of places"
+            className={input}
           />
-        </div>
+        </label>
       </div>
 
       <div>
-        <label className={labelClass}>Department *</label>
+        <label className={fieldLabel}>Department{isClubWide ? "" : " *"}</label>
 
-        <select
-          required
+        <FormSelect
+          label="Department"
+          required={!isClubWide}
           disabled={!canChooseDepartment}
-          value={selectedDepartment}
-          onChange={(e) => setSelectedDepartment(Number(e.target.value))}
-          className={`${inputClass} disabled:cursor-not-allowed disabled:bg-gray-100`}
-        >
-          <option value="">Select a department</option>
-
-          {departments
-            .filter((department) =>
-              canChooseDepartment ? true : department.id === departmentId,
-            )
-            .map((department) => (
-              <option key={department.id} value={department.id}>
-                {department.name}
-              </option>
-            ))}
-        </select>
+          value={
+            selectedDepartment
+              ? String(selectedDepartment)
+              : isClubWide
+                ? CLUB_WIDE
+                : ""
+          }
+          onChange={(value) =>
+            setSelectedDepartment(value === CLUB_WIDE ? "" : Number(value))
+          }
+          placeholder="Select a department"
+          options={[
+            ...(isClubWide ? [{ label: "Club-wide", value: CLUB_WIDE }] : []),
+            ...departments
+              .filter(
+                (department) =>
+                  canChooseDepartment || department.id === departmentId,
+              )
+              .map((department) => ({
+                label: department.name,
+                value: String(department.id),
+              })),
+          ]}
+        />
       </div>
 
-      <div className="flex justify-end gap-3 border-t border-gray-100 pt-5">
+      {error && (
+        <p role="alert" className={formError}>
+          {error}
+        </p>
+      )}
+
+      <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-5">
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-xl border border-gray-200 px-5 py-3 text-sm font-medium text-gray-600 hover:bg-gray-50"
+          className={buttonSecondary}
         >
           Cancel
         </button>
 
         <button
           type="submit"
-          className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700"
+          disabled={saving}
+          className={buttonPrimary}
         >
           {initialEvent ? "Save changes" : "Create event"}
         </button>

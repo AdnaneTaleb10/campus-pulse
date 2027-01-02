@@ -1,6 +1,6 @@
 import { ArrowLeft, Building2 } from "lucide-react";
 import type { ReactNode } from "react";
-import type { Department } from "../../../data/departmentsData";
+import type { Department } from "../../../types/api";
 
 type Props = {
   department: Department;

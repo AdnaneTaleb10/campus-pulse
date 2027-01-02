@@ -1,25 +1,25 @@
+import { Link } from "react-router-dom";
+
 type EventOrganizerProps = {
   departmentName: string | null;
 };
 
 function EventOrganizer({ departmentName }: EventOrganizerProps) {
-  const name = departmentName || "CampusPulse";
-  const initial = name.charAt(0).toUpperCase();
-
   return (
-    <aside className="rounded-2xl bg-white p-6 shadow-lg">
-      <h2 className="mb-4 text-lg font-semibold text-gray-800">Organized By</h2>
-
-      <div className="flex items-center gap-4">
-        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-primary to-secondary text-xl font-bold text-white">
-          {initial}
-        </div>
-
-        <div>
-          <p className="font-semibold text-gray-800">{name}</p>
-          <p className="text-sm text-gray-500">Organizing Department</p>
-        </div>
-      </div>
+    <aside className="rounded-xl bg-dark p-6 text-white">
+      <h2 className="text-sm text-indigo-200">Organised by</h2>
+      <p className="font-display mt-1 text-lg font-bold">
+        {departmentName ? `${departmentName} department` : "The whole club"}
+      </p>
+      <p className="mt-3 text-sm leading-6 text-indigo-100">
+        Want to help prepare events like this one?
+      </p>
+      <Link
+        to="/apply"
+        className="mt-4 inline-block rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-dark transition hover:bg-amber-400"
+      >
+        Join the club
+      </Link>
     </aside>
   );
 }

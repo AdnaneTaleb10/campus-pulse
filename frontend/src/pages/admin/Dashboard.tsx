@@ -1,192 +1,250 @@
 import { Link, useOutletContext } from "react-router-dom";
-import {
-  Users,
-  CalendarDays,
-  ClipboardList,
-  Building2,
-  ArrowRight,
-} from "lucide-react";
 
-import type { AdminUser } from "../../layouts/admin/AdminLayout";
-import StatCard from "../../components/admin/dashboard/StatCard";
+import type { AdminUser } from "../../context/auth";
+import team from "../../assets/images/site/team.webp";
+import BarList from "../../components/admin/dashboard/BarList";
+import NextEvents from "../../components/admin/dashboard/NextEvents";
+import Panel from "../../components/admin/dashboard/Panel";
 import RecentActivity from "../../components/admin/dashboard/RecentActivity";
-import type { ActivityItem } from "../../components/admin/dashboard/RecentActivity";
+import AdminPage from "../../components/admin/shared/AdminPage";
+import StatStrip from "../../components/admin/shared/StatStrip";
+import { buttonAccent } from "../../components/admin/shared/styles";
 
-import { initialMembers } from "../../data/ membersData";
-import { useEvents } from "../../data/eventsData";
-import { initialDepartments } from "../../data/departmentsData";
-import { initialApplications } from "../../data/applicationsData";
-import { initialActivityLogs } from "../../data/activityLogsData";
-import { useLocalData } from "../../data/localStore";
+import { useApi } from "../../api/client";
+import { formatDbDate, isCurrentEvent } from "../../api/format";
+import type {
+  ActivityLog,
+  ApplicationStatus,
+  ClubEvent,
+  DashboardStats,
+  Department,
+  EventStatus,
+  Member,
+  MembershipApplication,
+} from "../../types/api";
+import LoadState from "../../components/shared/LoadState";
+
+const EVENT_STATUSES: EventStatus[] = [
+  "upcoming",
+  "ongoing",
+  "completed",
+  "cancelled",
+];
+
+const APPLICATION_STATUSES: ApplicationStatus[] = [
+  "pending",
+  "accepted",
+  "rejected",
+];
+
+const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+function countByStatus<T extends string>(
+  statuses: T[],
+  items: { status: T }[],
+) {
+  return statuses.map((status) => ({
+    label: capitalize(status),
+    value: items.filter((item) => item.status === status).length,
+  }));
+}
 
 export default function Dashboard() {
   const user = useOutletContext<AdminUser>();
 
-  const events = useEvents();
-  const [members] = useLocalData("members", initialMembers);
-  const [departments] = useLocalData("departments", initialDepartments);
-  const [applications] = useLocalData("applications", initialApplications);
-  const [activityLogs] = useLocalData("activity", initialActivityLogs);
-
   const isManager = user.role === "Department Manager";
+  const isHR = user.role === "HR";
 
-  // Department Manager: only data from their own department.
-  const departmentMembers = isManager
-    ? members.filter((member) => member.departmentId === user.departmentId)
-    : members;
+  // The server limits a manager's data to their department.
+  const statsRequest = useApi<DashboardStats>("/admin/dashboard");
+  const logsRequest = useApi<ActivityLog[]>("/admin/activity-logs");
+  const membersRequest = useApi<Member[]>("/admin/members");
+  const eventsRequest = useApi<ClubEvent[]>(isHR ? null : "/admin/events");
+  const applicationsRequest = useApi<MembershipApplication[]>(
+    isHR ? "/admin/applications" : null,
+  );
+  // Managers only get their own department from the admin API.
+  const departmentsRequest = useApi<Department[]>(
+    isManager ? "/departments" : "/admin/departments",
+  );
 
-  const departmentEvents = isManager
-    ? events.filter((event) => event.departmentId === user.departmentId)
-    : events;
+  const requests = [
+    statsRequest,
+    logsRequest,
+    membersRequest,
+    eventsRequest,
+    applicationsRequest,
+    departmentsRequest,
+  ];
+  const stats = statsRequest.data;
+  const logs = logsRequest.data;
+  const members = membersRequest.data;
+  const departments = departmentsRequest.data;
+  const events = eventsRequest.data;
+  const applications = applicationsRequest.data;
 
-  // For a Department Manager, count every department except their own.
-  const otherDepartments = isManager
-    ? departments.filter((department) => department.id !== user.departmentId)
-    : departments;
+  if (
+    !stats ||
+    !logs ||
+    !members ||
+    !departments ||
+    (isHR ? !applications : !events)
+  ) {
+    return (
+      <LoadState
+        error={requests.find((request) => request.error)?.error ?? ""}
+        onRetry={() => requests.forEach((request) => request.reload())}
+      />
+    );
+  }
 
-  const pendingApplications = applications.filter(
-    (application) => application.status === "pending",
+  const department = departments.find(({ id }) => id === user.departmentId);
+  const activeMembers = members.filter(
+    (member) => member.status === "active",
   ).length;
+  const pending = (applications ?? []).filter(
+    (application) => application.status === "pending",
+  );
 
-  // Activity logs are also restricted to the manager's department.
-  const visibleActivityLogs = isManager
-    ? activityLogs.filter(
-        (activity) => activity.departmentId === user.departmentId,
-      )
-    : activityLogs;
-
-  const activities: ActivityItem[] = [...visibleActivityLogs]
-    .sort(
-      (a, b) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-    )
-    .slice(0, 3)
-    .map((activity) => ({
-      id: String(activity.id),
-      title: `${activity.action} ${activity.target}`,
-      description: activity.description,
-      date: activity.createdAt,
-      type: activity.target.toLowerCase().includes("member")
-        ? "member"
-        : activity.target.toLowerCase().includes("event")
-          ? "event"
-          : "application",
-    }));
-
-  const greeting =
-    user.role === "Club Leader"
-      ? "Welcome back, Club Leader!"
-      : user.role === "HR"
-        ? "Welcome back, HR Manager!"
-        : "Welcome back, Department Manager!";
+  const memberBars = departments
+    .map(({ id, name }) => ({
+      label: name,
+      value: members.filter((member) => member.department_id === id).length,
+      to: `/admin/departments/${id}`,
+    }))
+    .sort((a, b) => b.value - a.value);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-8">
-      {/* Welcome section */}
-      <section>
-        <div>
-          <p className="text-sm font-semibold text-indigo-600">
-            CAMPUSPULSE / OVERVIEW
-          </p>
+    <AdminPage
+      title={`Welcome back, ${isHR ? "HR Manager" : user.role}!`}
+      image={team}
+      intro={
+        isManager && department
+          ? `What is happening in ${department.name}.`
+          : "What is happening in the club today."
+      }
+      action={
+        pending.length > 0 && (
+          <Link to="/admin/applications" className={buttonAccent}>
+            Review {pending.length}{" "}
+            {pending.length === 1 ? "application" : "applications"}
+          </Link>
+        )
+      }
+      stats={
+        <StatStrip
+          stats={[
+            {
+              label: isManager ? "members in your department" : "members",
+              value: stats.members,
+              note: `${activeMembers} active`,
+            },
+            ...(isHR
+              ? [
+                  {
+                    label: "pending applications",
+                    value: stats.pendingApplications,
+                    note: "waiting for a decision",
+                  },
+                ]
+              : [
+                  {
+                    label: isManager ? "events in your department" : "events",
+                    value: stats.events,
+                    note: `${(events ?? []).filter(isCurrentEvent).length} coming up or under way`,
+                  },
+                ]),
+            {
+              label: isManager ? "other departments" : "departments",
+              value: isManager
+                ? departments.filter(({ id }) => id !== user.departmentId)
+                    .length
+                : stats.departments,
+            },
+          ]}
+        />
+      }
+    >
+      <div className="grid gap-6 lg:grid-cols-2">
+        {events && (
+          <Panel
+            title="Next on the calendar"
+            link={{ to: "/admin/events", label: "All events" }}
+          >
+            <NextEvents events={events} />
+          </Panel>
+        )}
 
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
-            {greeting}
-          </h1>
+        {isHR && (
+          <Panel
+            title="Waiting for an answer"
+            link={{ to: "/admin/applications", label: "All applications" }}
+          >
+            {pending.length === 0 ? (
+              <p className="text-sm text-slate-600">
+                Every application has been reviewed.
+              </p>
+            ) : (
+              <ul className="divide-y divide-slate-200">
+                {pending.slice(0, 5).map((application) => (
+                  <li
+                    key={application.id}
+                    className="flex items-baseline justify-between gap-4 py-3.5 first:pt-0 last:pb-0"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-dark">
+                        {application.full_name}
+                      </p>
+                      <p className="mt-0.5 text-sm text-slate-500">
+                        {application.department_name ?? "No department"}
+                      </p>
+                    </div>
+                    <p className="shrink-0 text-sm text-slate-500">
+                      {formatDbDate(application.submitted_at)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        )}
 
-          <p className="mt-2 text-slate-500">
-            Here is what's happening in your workspace today.
-          </p>
-        </div>
-      </section>
+        {isManager ? (
+          <Panel title="Events by status">
+            <BarList bars={countByStatus(EVENT_STATUSES, events ?? [])} />
+          </Panel>
+        ) : (
+          <Panel
+            title="Members by department"
+            link={{ to: "/admin/departments", label: "All departments" }}
+          >
+            <BarList bars={memberBars} />
+          </Panel>
+        )}
+      </div>
 
-      {/* Statistics */}
-      <section>
-        <div className="mb-5">
-          <h2 className="text-xl font-bold text-slate-900">Statistics</h2>
-
-          <p className="mt-1 text-sm text-slate-500">
-            {isManager
-              ? "Statistics for your department."
-              : "Key indicators of your workspace."}
-          </p>
-        </div>
-
-        <div
-          className={`grid gap-5 sm:grid-cols-2 ${
-            isManager ? "xl:grid-cols-3" : "xl:grid-cols-4"
-          }`}
-        >
-          <StatCard
-            title="Total Members"
-            value={departmentMembers.length}
-            description={
-              isManager ? "Members in your department" : "Registered members"
-            }
-            icon={<Users size={23} />}
-            color="indigo"
-          />
-
-          {user.role !== "HR" && (
-            <StatCard
-              title="Total Events"
-              value={departmentEvents.length}
-              description={
-                isManager
-                  ? "Events in your department"
-                  : "Events in your workspace"
+      <div
+        className={`grid gap-6 ${isManager ? "" : "lg:grid-cols-[1fr_1.9fr]"}`}
+      >
+        {!isManager && (
+          <Panel title={isHR ? "Applications by status" : "Events by status"}>
+            <BarList
+              bars={
+                isHR
+                  ? countByStatus(APPLICATION_STATUSES, applications ?? [])
+                  : countByStatus(EVENT_STATUSES, events ?? [])
               }
-              icon={<CalendarDays size={23} />}
-              color="violet"
             />
-          )}
+          </Panel>
+        )}
 
-          {!isManager && (
-            <StatCard
-              title="Pending Applications"
-              value={pendingApplications}
-              description="Applications awaiting review"
-              icon={<ClipboardList size={23} />}
-              color="amber"
-            />
-          )}
-
-          <StatCard
-            title={isManager ? "Other Departments" : "Departments"}
-            value={otherDepartments.length}
-            description={
-              isManager
-                ? "Departments outside your department"
-                : "Departments in your club"
-            }
-            icon={<Building2 size={23} />}
-            color="emerald"
-          />
-        </div>
-      </section>
-
-      {/* Current Activity */}
-      <section>
-        <div className="mb-5">
-          <h2 className="text-xl font-bold text-slate-900">Summary</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Recent actions in your workspace.
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <RecentActivity activities={activities} />
-
-          <div className="mt-6 border-t border-slate-100 pt-5">
-            <Link
-              to="/admin/activity-logs"
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm font-semibold text-indigo-600 transition hover:border-indigo-200 hover:bg-indigo-100"
-            >
-              View More
-              <ArrowRight size={17} />
-            </Link>
-          </div>
-        </div>
-      </section>
-    </div>
+        <Panel
+          title="Recent activity"
+          link={{ to: "/admin/activity-logs", label: "Activity logs" }}
+        >
+          <RecentActivity logs={logs.slice(0, 5)} />
+        </Panel>
+      </div>
+    </AdminPage>
   );
 }

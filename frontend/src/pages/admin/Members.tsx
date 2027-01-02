@@ -1,50 +1,48 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useOutletContext, useSearchParams } from "react-router-dom";
-import {
-  ArrowLeft,
-  Users,
-  Plus,
-  Search,
-  Edit,
-  Power,
-  X,
-  UserPlus,
-  Building2,
-  UserCheck,
-  UserX,
-  Trash2,
-} from "lucide-react";
+import { Pencil, Plus, Power, Trash2, Users } from "lucide-react";
 
-import type { AdminUser } from "../../layouts/admin/AdminLayout";
-import { initialMembers, type Member } from "../../data/ membersData.ts";
-import {
-  initialDepartments,
-  type Department,
-} from "../../data/departmentsData";
-import { appendActivity, useLocalData } from "../../data/localStore";
-import {
-  initialUsers,
-  memberIsManager,
-  type UserRecord,
-} from "../../data/usersData";
+import type { AdminUser } from "../../context/auth";
+
+import { api, errorMessage, useApi } from "../../api/client";
+import { formatDbDate } from "../../api/format";
+import type {
+  Department,
+  Member,
+  MemberInput,
+  Undoable,
+} from "../../types/api";
 import ActionDialog from "../../components/admin/shared/ActionDialog";
+import AccessNote from "../../components/admin/shared/AccessNote";
+import AdminPage from "../../components/admin/shared/AdminPage";
+import Avatar from "../../components/admin/shared/Avatar";
+import EmptyState from "../../components/admin/shared/EmptyState";
+import Modal from "../../components/admin/shared/Modal";
+import Pagination from "../../components/admin/shared/Pagination";
+import SearchInput from "../../components/admin/shared/SearchInput";
+import StatusBadge from "../../components/admin/shared/StatusBadge";
+import {
+  buttonAccent,
+  buttonPrimary,
+  buttonSecondary,
+  card,
+  cell,
+  fieldLabel,
+  formError,
+  headCell,
+  iconButton,
+  iconButtonDanger,
+  input,
+  tableHead,
+  tableRow,
+} from "../../components/admin/shared/styles";
+import MemberStats from "../../components/admin/members/MemberStats";
+import discussion from "../../assets/images/site/discussion.webp";
+import EmailText from "../../components/shared/EmailText";
+import FormSelect from "../../components/shared/FormSelect";
 import FilterDropdown from "../../components/shared/FilterDropdown";
-
-type MemberRole = "Member" | "Department Manager";
-type MemberStatus = Member["status"];
-
-type MemberRecord = {
-  id: number;
-  fullName: string;
-  email: string;
-  phone: string | null;
-  departmentId: number | null;
-  role: MemberRole;
-  status: MemberStatus;
-  joinedAt: string;
-};
-
-type MemberFormData = Omit<MemberRecord, "id">;
+import LoadState from "../../components/shared/LoadState";
+import { useToast } from "../../context/toast";
 
 type Feedback = {
   title: string;
@@ -54,51 +52,42 @@ type Feedback = {
 };
 
 const MEMBERS_PER_PAGE = 7;
-
-function toMemberRow(member: MemberRecord): Member {
-  return {
-    id: member.id,
-    fullName: member.fullName,
-    email: member.email,
-    phone: member.phone,
-    departmentId: member.departmentId,
-    status: member.status,
-    joinedAt: member.joinedAt,
-  };
-}
+const NO_DEPARTMENT = "none";
 
 type MemberDialogProps = {
-  member: MemberRecord | null;
+  member: Member | null;
   departments: Department[];
+  emailLocked: boolean;
   onClose: () => void;
-  onSave: (data: MemberFormData) => void;
+  onSave: (data: MemberInput) => Promise<void>;
 };
 
 function MemberDialog({
   member,
   departments,
+  emailLocked,
   onClose,
   onSave,
 }: MemberDialogProps) {
-  const [formData, setFormData] = useState<MemberFormData>({
-    fullName: member?.fullName ?? "",
+  const [formData, setFormData] = useState<MemberInput>({
+    full_name: member?.full_name ?? "",
     email: member?.email ?? "",
     phone: member?.phone ?? "",
-    departmentId: member?.departmentId ?? null,
-    role: member?.role ?? "Member",
-    status: member?.status ?? "active",
-    joinedAt: member?.joinedAt ?? new Date().toISOString().slice(0, 10),
+    department_id: member?.department_id ?? null,
   });
 
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const isHR = member?.account_role === "HR";
+  const isLeader = member?.account_role === "Club Leader";
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const fullName = formData.fullName.trim();
+    const full_name = formData.full_name.trim();
     const email = formData.email.trim();
 
-    if (!fullName || !email) {
+    if (!full_name || !email) {
       setError("Full name and email are required.");
       return;
     }
@@ -108,68 +97,57 @@ function MemberDialog({
       return;
     }
 
-    if (!member && formData.departmentId === null) {
+    if (!member && formData.department_id === null) {
       setError("Please select a department.");
       return;
     }
 
-    onSave({
-      ...formData,
-      fullName,
-      email,
-      phone: formData.phone?.trim() || null,
-    });
+    setSaving(true);
+    setError("");
+
+    try {
+      await onSave({
+        ...formData,
+        full_name,
+        email,
+        phone: formData.phone.trim(),
+      });
+    } catch (err) {
+      setError(errorMessage(err));
+      setSaving(false);
+    }
   }
 
   return (
-    <div className="fixed inset-0 z-100 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm sm:p-5">
-      <div className="w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-5">
-          <div>
-            <h2 className="text-xl font-bold text-slate-800">
-              {member ? "Edit Member" : "Add New Member"}
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Enter the member information below.
-            </p>
-          </div>
+    <Modal
+      title={member ? "Edit member" : "Add a member"}
+      intro={member?.full_name}
+      onClose={onClose}
+    >
+      <form onSubmit={handleSubmit} className="space-y-5">
+        {error && (
+          <p role="alert" className={formError}>
+            {error}
+          </p>
+        )}
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100"
-          >
-            <X size={20} />
-          </button>
-        </div>
+        <label className={fieldLabel}>
+          Full name *
+          <input
+            type="text"
+            value={formData.full_name}
+            onChange={(event) =>
+              setFormData({ ...formData, full_name: event.target.value })
+            }
+            placeholder="Enter full name"
+            className={input}
+            required
+          />
+        </label>
 
-        <form onSubmit={handleSubmit} className="space-y-5 p-6">
-          {error && (
-            <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600">
-              {error}
-            </div>
-          )}
-
-          <div>
-            <label className="mb-2 block text-sm font-medium text-slate-700">
-              Full Name *
-            </label>
-            <input
-              type="text"
-              value={formData.fullName}
-              onChange={(event) =>
-                setFormData({ ...formData, fullName: event.target.value })
-              }
-              placeholder="Enter full name"
-              className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-              required
-            />
-          </div>
-
-          <div>
-            <label className="mb-2 block text-sm font-medium text-slate-700">
-              Email Address *
-            </label>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <label className={fieldLabel}>
+            Email address *
             <input
               type="email"
               value={formData.email}
@@ -177,15 +155,19 @@ function MemberDialog({
                 setFormData({ ...formData, email: event.target.value })
               }
               placeholder="example@email.com"
-              className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+              className={input}
               required
+              readOnly={emailLocked}
             />
-          </div>
+            {emailLocked && (
+              <span className="mt-1.5 block font-normal text-slate-500">
+                Only the Club Leader can change their own email.
+              </span>
+            )}
+          </label>
 
-          <div>
-            <label className="mb-2 block text-sm font-medium text-slate-700">
-              Phone Number
-            </label>
+          <label className={fieldLabel}>
+            Phone number
             <input
               type="tel"
               value={formData.phone ?? ""}
@@ -193,56 +175,60 @@ function MemberDialog({
                 setFormData({ ...formData, phone: event.target.value })
               }
               placeholder="Enter phone number"
-              className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+              className={input}
             />
-          </div>
+          </label>
+        </div>
 
-          <div>
-            <label className="mb-2 block text-sm font-medium text-slate-700">
-              Department{member ? " (optional)" : " *"}
-            </label>
-            <select
-              value={formData.departmentId ?? ""}
-              onChange={(event) =>
-                setFormData({
-                  ...formData,
-                  departmentId: event.target.value
-                    ? Number(event.target.value)
-                    : null,
-                })
-              }
-              disabled={member?.role === "Department Manager"}
-              required={!member}
-              className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-            >
-              <option value="">Select department</option>
-              {departments.map((department) => (
-                <option key={department.id} value={department.id}>
-                  {department.name}
-                </option>
-              ))}
-            </select>
-          </div>
+        <div>
+          <label className={fieldLabel}>
+            Department{member ? " (optional)" : " *"}
+          </label>
+          <FormSelect
+            label="Department"
+            value={
+              formData.department_id
+                ? String(formData.department_id)
+                : isLeader
+                  ? NO_DEPARTMENT
+                  : ""
+            }
+            onChange={(value) =>
+              setFormData({
+                ...formData,
+                department_id: value === NO_DEPARTMENT ? null : Number(value),
+              })
+            }
+            disabled={isHR || Boolean(member?.is_manager)}
+            required={!member}
+            placeholder={isHR ? "No department" : "Select department"}
+            options={[
+              ...(isLeader
+                ? [{ label: "No department", value: NO_DEPARTMENT }]
+                : []),
+              ...departments.map((department) => ({
+                label: department.name,
+                value: String(department.id),
+              })),
+            ]}
+          />
+          {isHR && (
+            <p className="mt-1.5 text-sm text-slate-500">
+              HR works for the whole club and can't belong to a department.
+            </p>
+          )}
+        </div>
 
-          <div className="flex justify-end gap-3 border-t border-slate-100 pt-5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50"
-            >
-              Cancel
-            </button>
-
-            <button
-              type="submit"
-              className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
-            >
-              {member ? "Save Changes" : "Add Member"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-5">
+          <button type="button" onClick={onClose} className={buttonSecondary}>
+            Cancel
+          </button>
+          <button type="submit" disabled={saving} className={buttonPrimary}>
+            {member ? "Save changes" : "Add member"}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -254,21 +240,17 @@ export default function Members() {
     ? Number(searchParams.get("departmentId"))
     : null;
 
-  const [memberRows, setMemberRows] = useLocalData<Member[]>(
-    "members",
-    initialMembers,
-  );
+  const isDepartmentManager = user.role === "Department Manager";
+  const canManageMembers = user.role === "Club Leader" || user.role === "HR";
+  const canChangeMemberStatus = canManageMembers || isDepartmentManager;
 
-  const [users] = useLocalData<UserRecord[]>("users", initialUsers);
-  const [departments] = useLocalData<Department[]>(
-    "departments",
-    initialDepartments,
+  const membersRequest = useApi<Member[]>("/admin/members");
+  const departmentsRequest = useApi<Department[]>("/admin/departments");
+  const members = useMemo(
+    () => membersRequest.data ?? [],
+    [membersRequest.data],
   );
-
-  const members: MemberRecord[] = memberRows.map((member) => ({
-    ...member,
-    role: memberIsManager(users, member.id) ? "Department Manager" : "Member",
-  }));
+  const departments = departmentsRequest.data ?? [];
 
   const [search, setSearch] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("all");
@@ -276,14 +258,9 @@ export default function Members() {
   const [currentPage, setCurrentPage] = useState(1);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedMember, setSelectedMember] = useState<MemberRecord | null>(
-    null,
-  );
+  const [selectedMember, setSelectedMember] = useState<Member | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-
-  const isDepartmentManager = user.role === "Department Manager";
-  const canManageMembers = user.role === "Club Leader" || user.role === "HR";
-  const canChangeMemberStatus = canManageMembers || isDepartmentManager;
+  const showToast = useToast();
 
   const visibleMembers = useMemo(() => {
     let result = members;
@@ -292,39 +269,31 @@ export default function Members() {
       if (user.departmentId === null) return [];
 
       result = result.filter(
-        (member) =>
-          member.departmentId === user.departmentId &&
-          member.id !== user.memberId,
+        (member) => member.department_id === user.departmentId,
       );
     }
 
     if (requestedDepartmentId !== null) {
       result = result.filter(
-        (member) => member.departmentId === requestedDepartmentId,
+        (member) => member.department_id === requestedDepartmentId,
       );
     }
 
     return result;
-  }, [
-    members,
-    isDepartmentManager,
-    user.departmentId,
-    user.memberId,
-    requestedDepartmentId,
-  ]);
+  }, [members, isDepartmentManager, user.departmentId, requestedDepartmentId]);
 
   const filteredMembers = useMemo(() => {
     const searchValue = search.toLowerCase();
 
     return visibleMembers.filter((member) => {
       const matchesSearch =
-        member.fullName.toLowerCase().includes(searchValue) ||
+        member.full_name.toLowerCase().includes(searchValue) ||
         member.email.toLowerCase().includes(searchValue) ||
         (member.phone ?? "").toLowerCase().includes(searchValue);
 
       const matchesDepartment =
         departmentFilter === "all" ||
-        String(member.departmentId) === departmentFilter;
+        String(member.department_id) === departmentFilter;
 
       const matchesStatus =
         statusFilter === "all" || member.status === statusFilter;
@@ -344,16 +313,6 @@ export default function Members() {
   const currentMembers = filteredMembers.slice(
     startIndex,
     startIndex + MEMBERS_PER_PAGE,
-  );
-
-  const visiblePages = Array.from(
-    { length: totalPages },
-    (_, index) => index + 1,
-  ).filter(
-    (page) =>
-      page === 1 ||
-      page === totalPages ||
-      Math.abs(page - safeCurrentPage) <= 1,
   );
 
   const totalMembers = visibleMembers.length;
@@ -378,115 +337,67 @@ export default function Members() {
     setIsModalOpen(true);
   }
 
-  function openEditModal(member: MemberRecord) {
+  function openEditModal(member: Member) {
     if (!canManageMembers) return;
 
     setSelectedMember(member);
     setIsModalOpen(true);
   }
 
-  function handleSaveMember(data: MemberFormData) {
+  async function handleSaveMember(data: MemberInput) {
     if (!canManageMembers) return;
 
-    if (
-      selectedMember?.role === "Department Manager" &&
-      data.departmentId !== selectedMember.departmentId
-    ) {
-      setFeedback({
-        title: "Manager change required",
-        message:
-          "To replace this Department Manager, choose their replacement from the department management page.",
-      });
-      return;
-    }
+    await api(
+      selectedMember ? `/admin/members/${selectedMember.id}` : "/admin/members",
+      { method: selectedMember ? "PUT" : "POST", body: data },
+    );
 
-    let savedMember: MemberRecord;
-    let updatedMembers: Member[];
-
-    if (selectedMember) {
-      savedMember = { ...selectedMember, ...data };
-
-      updatedMembers = memberRows.map((member) =>
-        member.id === selectedMember.id ? toMemberRow(savedMember) : member,
-      );
-    } else {
-      const normalizedEmail = data.email.trim().toLowerCase();
-
-      const emailExists = members.some(
-        (member) => member.email.trim().toLowerCase() === normalizedEmail,
-      );
-
-      if (emailExists) {
-        setFeedback({
-          title: "Email already in use",
-          message:
-            "A member with this email address already exists. Use a different email address.",
-        });
-        return;
-      }
-
-      savedMember = {
-        id: Math.max(0, ...members.map((member) => member.id)) + 1,
-        ...data,
-        email: normalizedEmail,
-        status: "active",
-        joinedAt: new Date().toISOString().slice(0, 10),
-      };
-
-      updatedMembers = [toMemberRow(savedMember), ...memberRows];
-    }
-
-    setMemberRows(updatedMembers);
-
-    appendActivity({
-      actorName: user.username,
-      actorRole: user.role,
-      action: selectedMember ? "Updated" : "Created",
-      target: `Member ${savedMember.fullName}`,
-      description: `${selectedMember ? "Updated" : "Added"} member ${savedMember.fullName}.`,
-      departmentId: savedMember.departmentId,
-      departmentName: getDepartmentName(savedMember.departmentId),
-    });
-
+    showToast(
+      "success",
+      selectedMember
+        ? "Member updated successfully."
+        : "Member added successfully.",
+    );
     setIsModalOpen(false);
     setSelectedMember(null);
   }
 
-  function handleToggleStatus(id: number) {
-    if (!canChangeMemberStatus) return;
-
-    const member = members.find((item) => item.id === id);
-
-    if (!member || member.role === "Department Manager") return;
-
-    if (isDepartmentManager && member.departmentId !== user.departmentId) {
-      return;
+  async function deleteMember(member: Member) {
+    try {
+      const { undo } = await api<Undoable>(`/admin/members/${member.id}`, {
+        method: "DELETE",
+      });
+      showToast("success", `${member.full_name} was deleted.`, undo);
+    } catch (err) {
+      showToast("error", errorMessage(err));
     }
+  }
+
+  function handleToggleStatus(member: Member) {
+    if (!canChangeMemberStatus) return;
 
     const isActive = member.status === "active";
 
-    const memberName = member.fullName;
-    const departmentId = member.departmentId;
+    const updateStatus = async () => {
+      try {
+        const { login_disabled, undo } = await api<
+          Undoable & { login_disabled: boolean }
+        >(`/admin/members/${member.id}/status`, {
+          method: "PATCH",
+          body: { status: isActive ? "inactive" : "active" },
+        });
 
-    function updateStatus() {
-      setMemberRows((current) =>
-        current.map((item) =>
-          item.id === id
-            ? { ...item, status: isActive ? "inactive" : "active" }
-            : item,
-        ),
-      );
-
-      appendActivity({
-        actorName: user.username,
-        actorRole: user.role,
-        action: "Updated",
-        target: `Member ${memberName}`,
-        description: `${isActive ? "Deactivated" : "Activated"} member ${memberName}.`,
-        departmentId,
-        departmentName: getDepartmentName(departmentId),
-      });
-    }
+        showToast(
+          "success",
+          login_disabled
+            ? "Member activated. Their staff login stays disabled; assign them as manager again to restore it."
+            : `Member ${isActive ? "deactivated" : "activated"} successfully.`,
+          undo,
+        );
+      } catch (err) {
+        showToast("error", errorMessage(err));
+      }
+    };
 
     // Only deactivation requires confirmation.
     if (!isActive) {
@@ -496,304 +407,230 @@ export default function Members() {
 
     setFeedback({
       title: "Deactivate member?",
-      message: `Are you sure you want to deactivate ${member.fullName}? They will be marked as inactive.`,
+      message: `Are you sure you want to deactivate ${member.full_name}? They will be marked as inactive.${
+        member.account_role ? " Their staff login will be disabled too." : ""
+      }`,
       confirmLabel: "Deactivate member",
       onConfirm: updateStatus,
     });
   }
 
-  function handleDeleteMember(id: number) {
+  function handleDeleteMember(member: Member) {
     if (!canManageMembers) return;
-
-    const member = members.find((item) => item.id === id);
-
-    if (!member || member.role === "Department Manager") return;
 
     setFeedback({
       title: "Delete member?",
-      message: `Are you sure you want to delete ${member.fullName}? This action cannot be undone.`,
+      message: `Are you sure you want to delete ${member.full_name}? You can undo this for a few seconds.`,
       confirmLabel: "Delete member",
-      onConfirm: () => {
-        setMemberRows((current) => current.filter((item) => item.id !== id));
-
-        appendActivity({
-          actorName: user.username,
-          actorRole: user.role,
-          action: "Deleted",
-          target: `Member ${member.fullName}`,
-          description: `Deleted member ${member.fullName}.`,
-          departmentId: member.departmentId,
-          departmentName: getDepartmentName(member.departmentId),
-        });
-      },
+      onConfirm: () => deleteMember(member),
     });
   }
 
+  if (!membersRequest.data || !departmentsRequest.data) {
+    return (
+      <LoadState
+        error={membersRequest.error || departmentsRequest.error}
+        onRetry={() => {
+          membersRequest.reload();
+          departmentsRequest.reload();
+        }}
+      />
+    );
+  }
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">
-            Members Management
-          </h1>
-
-          <p className="mt-1 text-sm text-slate-500">
-            {isDepartmentManager
-              ? "View and manage members belonging to your department."
-              : "Manage all registered club members."}
-          </p>
-        </div>
-
-        {canManageMembers && (
-          <button
-            onClick={openAddModal}
-            className="flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
-          >
+    <AdminPage
+      title="Members"
+      image={discussion}
+      intro={
+        isDepartmentManager
+          ? "The members of your department."
+          : "Everyone registered in the club."
+      }
+      action={
+        canManageMembers && (
+          <button type="button" onClick={openAddModal} className={buttonAccent}>
             <Plus size={18} />
-            Add Member
+            Add member
           </button>
-        )}
-      </div>
-
+        )
+      }
+      stats={
+        <MemberStats
+          total={totalMembers}
+          active={activeMembers}
+          inactive={inactiveMembers}
+        />
+      }
+    >
       {isDepartmentManager && (
-        <div className="flex items-start gap-3 rounded-xl border border-indigo-100 bg-indigo-50 p-4">
-          <Building2 size={21} className="mt-0.5 shrink-0 text-indigo-600" />
-          <div>
-            <p className="font-semibold text-indigo-900">Department access</p>
-            <p className="mt-1 text-sm text-indigo-700">
-              You can activate or deactivate regular members of your department.
-              Adding, editing, and deleting members are restricted to Club
-              Leader and HR.
-            </p>
-          </div>
-        </div>
+        <AccessNote title="Department access">
+          You can activate or deactivate regular members of your department.
+          Only the Club Leader and HR can add, edit or delete members.
+        </AccessNote>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-slate-500">Total Members</p>
-              <p className="mt-2 text-2xl font-bold text-slate-800">
-                {totalMembers}
-              </p>
-            </div>
-            <div className="rounded-xl bg-indigo-50 p-3 text-indigo-600">
-              <Users size={22} />
-            </div>
-          </div>
-        </div>
+      <div className="flex flex-col gap-3 md:flex-row">
+        <SearchInput
+          value={search}
+          onChange={(value) => {
+            setSearch(value);
+            setCurrentPage(1);
+          }}
+          placeholder="Search by name, email or phone"
+          label="Search members"
+        />
 
-        <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-slate-500">Active Members</p>
-              <p className="mt-2 text-2xl font-bold text-emerald-600">
-                {activeMembers}
-              </p>
-            </div>
-            <div className="rounded-xl bg-emerald-50 p-3 text-emerald-600">
-              <UserCheck size={22} />
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-slate-500">Inactive Members</p>
-              <p className="mt-2 text-2xl font-bold text-amber-600">
-                {inactiveMembers}
-              </p>
-            </div>
-            <div className="rounded-xl bg-amber-50 p-3 text-amber-600">
-              <UserX size={22} />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
-        <div className="flex flex-col gap-3 border-b border-slate-100 p-5 lg:flex-row">
-          <div className="relative flex-1">
-            <Search
-              size={18}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-            />
-            <input
-              type="text"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setCurrentPage(1);
-              }}
-              placeholder="Search by name, email or phone..."
-              className="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-4 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-            />
-          </div>
-
-          {!isDepartmentManager && (
-            <FilterDropdown
-              value={departmentFilter}
-              onChange={(value) => {
-                setDepartmentFilter(value);
-                setCurrentPage(1);
-              }}
-              label="Department"
-              className="sm:w-56"
-              options={[
-                { label: "All Departments", value: "all" },
-                ...departments.map((department) => ({
-                  label: department.name,
-                  value: String(department.id),
-                })),
-              ]}
-            />
-          )}
-
+        {!isDepartmentManager && (
           <FilterDropdown
-            value={statusFilter}
+            value={departmentFilter}
             onChange={(value) => {
-              setStatusFilter(value);
+              setDepartmentFilter(value);
               setCurrentPage(1);
             }}
-            label="Status"
-            className="sm:w-48"
+            label="Department"
+            className="md:w-56"
             options={[
-              { label: "All Statuses", value: "all" },
-              { label: "Active", value: "active" },
-              { label: "Inactive", value: "inactive" },
+              { label: "All departments", value: "all" },
+              ...departments.map((department) => ({
+                label: department.name,
+                value: String(department.id),
+              })),
             ]}
           />
-        </div>
+        )}
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-212.5 text-center">
-            <thead className="bg-slate-50">
+        <FilterDropdown
+          value={statusFilter}
+          onChange={(value) => {
+            setStatusFilter(value);
+            setCurrentPage(1);
+          }}
+          label="Status"
+          className="md:w-44"
+          options={[
+            { label: "All statuses", value: "all" },
+            { label: "Active", value: "active" },
+            { label: "Inactive", value: "inactive" },
+          ]}
+        />
+      </div>
+
+      <div className={`overflow-hidden ${card}`}>
+        <div className="stack-table-wrap">
+          <table className="stack-table w-full text-left text-sm">
+            <thead className={tableHead}>
               <tr>
-                {[
-                  "Member",
-                  "Contact",
-                  "Department",
-                  "Role",
-                  "Joined Date",
-                  "Status",
-                ].map((heading) => (
-                  <th
-                    key={heading}
-                    className="px-6 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500"
-                  >
-                    {heading}
-                  </th>
-                ))}
-
+                <th className={headCell}>Member</th>
+                <th className={headCell}>Contact</th>
+                <th className={headCell}>Department</th>
+                <th className={headCell}>Role</th>
+                <th className={headCell}>Joined</th>
+                <th className={headCell}>Status</th>
                 {canChangeMemberStatus && (
-                  <th className="px-6 py-4 text-center text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    Actions
+                  <th className={headCell}>
+                    <span className="sr-only">Actions</span>
                   </th>
                 )}
               </tr>
             </thead>
 
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-200">
               {currentMembers.map((member) => {
-                const isManager = member.role === "Department Manager";
+                const isDepartmentManagerMember = Boolean(member.is_manager);
+                const isClubLeaderMember =
+                  member.account_role === "Club Leader";
+                // A replaced manager keeps an inactive account.
+                const role =
+                  member.account_role === "Department Manager" &&
+                  !isDepartmentManagerMember
+                    ? "Member"
+                    : (member.account_role ?? "Member");
 
                 return (
-                  <tr
-                    key={member.id}
-                    className="transition hover:bg-slate-50/70"
-                  >
-                    <td className="px-6 py-4">
+                  <tr key={member.id} className={tableRow}>
+                    <td className={cell}>
                       <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-600">
-                          {member.fullName
-                            .split(" ")
-                            .map((part) => part[0])
-                            .slice(0, 2)
-                            .join("")
-                            .toUpperCase()}
-                        </div>
-                        <span className="font-semibold text-slate-800">
-                          {member.fullName}
+                        <Avatar name={member.full_name} />
+                        <span className="font-semibold text-dark">
+                          {member.full_name}
                         </span>
                       </div>
                     </td>
 
-                    <td className="px-6 py-4">
-                      <div className="text-sm text-slate-700">
-                        {member.email}
-                      </div>
-                      <div className="mt-1 text-xs text-slate-400">
-                        {member.phone || "No phone"}
-                      </div>
-                    </td>
-
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-2 text-sm text-slate-600">
-                        <Building2 size={15} className="text-slate-400" />
-                        {getDepartmentName(member.departmentId)}
+                    <td data-label="Contact" className={cell}>
+                      <div className="min-w-40 text-slate-700 wrap-anywhere">
+                        <EmailText email={member.email} />
+                        <span className="mt-0.5 block text-slate-500">
+                          {member.phone || "No phone"}
+                        </span>
                       </div>
                     </td>
 
-                    <td className="px-6 py-4">
-                      <span className="inline-flex rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700">
-                        {member.role}
-                      </span>
+                    <td
+                      data-label="Department"
+                      className={`${cell} text-slate-600`}
+                    >
+                      {getDepartmentName(member.department_id)}
                     </td>
 
-                    <td className="px-6 py-4 text-sm text-slate-500">
-                      {member.joinedAt}
+                    <td
+                      data-label="Role"
+                      className={`${cell} ${role === "Member" ? "text-slate-600" : "font-semibold text-primary"}`}
+                    >
+                      {role}
                     </td>
 
-                    <td className="px-6 py-4">
-                      <span
-                        className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
-                          member.status === "active"
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-amber-50 text-amber-700"
-                        }`}
-                      >
-                        {member.status === "active" ? "Active" : "Inactive"}
-                      </span>
+                    <td data-label="Joined" className={`${cell} text-slate-600`}>
+                      {formatDbDate(member.joined_at)}
+                    </td>
+
+                    <td data-label="Status" className={cell}>
+                      <StatusBadge status={member.status} />
                     </td>
 
                     {canChangeMemberStatus && (
-                      <td className="px-6 py-4">
-                        <div className="flex justify-center gap-1">
+                      <td className={cell}>
+                        <div className="-mx-2.5 flex justify-end">
                           {canManageMembers && (
                             <button
+                              type="button"
                               onClick={() => openEditModal(member)}
                               title="Edit member"
-                              className="rounded-lg p-2 text-indigo-600 hover:bg-indigo-50"
+                              aria-label={`Edit ${member.full_name}`}
+                              className={iconButton}
                             >
-                              <Edit size={17} />
+                              <Pencil size={17} />
                             </button>
                           )}
-                          {!isManager && (
-                            <>
+
+                          {!isClubLeaderMember &&
+                            (canManageMembers || !member.account_role) && (
                               <button
-                                onClick={() => handleToggleStatus(member.id)}
+                                type="button"
+                                onClick={() => handleToggleStatus(member)}
                                 title={
                                   member.status === "active"
                                     ? "Deactivate member"
                                     : "Activate member"
                                 }
-                                className="rounded-lg p-2 text-amber-600 hover:bg-amber-50"
+                                aria-label={`${member.status === "active" ? "Deactivate" : "Activate"} ${member.full_name}`}
+                                className={iconButton}
                               >
                                 <Power size={17} />
                               </button>
+                            )}
 
-                              {canManageMembers && (
-                                <button
-                                  onClick={() => handleDeleteMember(member.id)}
-                                  title="Delete member"
-                                  className="rounded-lg p-2 text-red-600 hover:bg-red-50"
-                                >
-                                  <Trash2 size={17} />
-                                </button>
-                              )}
-                            </>
+                          {canManageMembers && !member.account_role && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteMember(member)}
+                              title="Delete member"
+                              aria-label={`Delete ${member.full_name}`}
+                              className={iconButtonDanger}
+                            >
+                              <Trash2 size={17} />
+                            </button>
                           )}
                         </div>
                       </td>
@@ -804,19 +641,12 @@ export default function Members() {
 
               {filteredMembers.length === 0 && (
                 <tr>
-                  <td
-                    colSpan={canChangeMemberStatus ? 7 : 6}
-                    className="px-6 py-12 text-center"
-                  >
-                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
-                      <UserPlus size={22} />
-                    </div>
-                    <p className="mt-3 font-medium text-slate-700">
-                      No members found
-                    </p>
-                    <p className="mt-1 text-sm text-slate-400">
-                      Try changing your search or filters.
-                    </p>
+                  <td colSpan={canChangeMemberStatus ? 7 : 6}>
+                    <EmptyState
+                      icon={Users}
+                      title="No members found"
+                      text="Try changing your search or filters."
+                    />
                   </td>
                 </tr>
               )}
@@ -824,75 +654,23 @@ export default function Members() {
           </table>
         </div>
 
-        <div className="flex flex-col gap-4 border-t border-slate-100 bg-white px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="text-sm text-slate-500">
-            Showing{" "}
-            <span className="font-semibold text-slate-900">
-              {filteredMembers.length === 0 ? 0 : startIndex + 1}
-            </span>
-            {" - "}
-            <span className="font-semibold text-slate-900">
-              {Math.min(startIndex + MEMBERS_PER_PAGE, filteredMembers.length)}
-            </span>
-            {" of "}
-            <span className="font-semibold text-slate-900">
-              {filteredMembers.length}
-            </span>
-            {" members"}
-          </div>
-
-          <div className="flex items-center justify-end gap-1.5">
-            <button
-              onClick={() => setCurrentPage(Math.max(1, safeCurrentPage - 1))}
-              disabled={safeCurrentPage === 1}
-              className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-600 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-slate-200 disabled:hover:bg-white disabled:hover:text-slate-600"
-            >
-              <ArrowLeft size={15} />
-              <span className="hidden sm:inline">Previous</span>
-            </button>
-
-            {visiblePages.map((page, index) => {
-              const previousPage = visiblePages[index - 1];
-
-              return (
-                <span key={page} className="flex items-center gap-1.5">
-                  {previousPage && page - previousPage > 1 && (
-                    <span className="px-1 text-sm text-slate-400">...</span>
-                  )}
-
-                  <button
-                    onClick={() => setCurrentPage(page)}
-                    aria-current={safeCurrentPage === page ? "page" : undefined}
-                    className={`h-9 min-w-9 rounded-lg px-3 text-sm font-semibold transition ${
-                      safeCurrentPage === page
-                        ? "bg-indigo-600 text-white shadow-sm shadow-indigo-200"
-                        : "border border-transparent text-slate-600 hover:border-slate-200 hover:bg-slate-50"
-                    }`}
-                  >
-                    {page}
-                  </button>
-                </span>
-              );
-            })}
-
-            <button
-              onClick={() =>
-                setCurrentPage(Math.min(totalPages, safeCurrentPage + 1))
-              }
-              disabled={safeCurrentPage === totalPages}
-              className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-600 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-slate-200 disabled:hover:bg-white disabled:hover:text-slate-600"
-            >
-              <span className="hidden sm:inline">Next</span>
-              <ArrowLeft size={15} className="rotate-180" />
-            </button>
-          </div>
-        </div>
+        <Pagination
+          page={safeCurrentPage}
+          pageSize={MEMBERS_PER_PAGE}
+          total={filteredMembers.length}
+          noun="members"
+          onChange={setCurrentPage}
+        />
       </div>
 
       {canManageMembers && isModalOpen && (
         <MemberDialog
           member={selectedMember}
           departments={departments}
+          emailLocked={
+            selectedMember?.account_role === "Club Leader" &&
+            user.role !== "Club Leader"
+          }
           onClose={() => {
             setIsModalOpen(false);
             setSelectedMember(null);
@@ -908,6 +686,6 @@ export default function Members() {
           onClose={() => setFeedback(null)}
         />
       )}
-    </div>
+    </AdminPage>
   );
 }
