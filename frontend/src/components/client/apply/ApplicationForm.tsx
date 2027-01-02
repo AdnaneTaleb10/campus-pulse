@@ -20,10 +20,12 @@ type ApplicationFormProps = {
 function ApplicationForm({ departments, onSuccess }: ApplicationFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
   const [applications, setApplications] = useLocalData<MembershipApplication[]>(
     "applications",
     initialApplications,
   );
+
   const [, setNotifications] = useLocalData<Notification[]>(
     "notifications",
     initialNotifications,
@@ -39,22 +41,28 @@ function ApplicationForm({ departments, onSuccess }: ApplicationFormProps) {
 
     try {
       const email = String(formData.get("email")).trim().toLowerCase();
+
       if (
         applications.some(
           (application) =>
             application.email.toLowerCase() === email &&
             application.status === "pending",
         )
-      )
+      ) {
         throw new Error("An application with this email is already pending.");
+      }
+
       const nextId = Math.max(0, ...applications.map((item) => item.id)) + 1;
+      const departmentId = Number(formData.get("department_id"));
+      const fullName = String(formData.get("full_name")).trim();
+
       setApplications((current) => [
         {
           id: nextId,
-          fullName: String(formData.get("full_name")).trim(),
+          fullName,
           email,
           phone: String(formData.get("phone") || "").trim() || null,
-          departmentId: Number(formData.get("department_id")),
+          departmentId,
           answers: JSON.stringify({
             motivation: formData.get("motivation"),
             skills: formData.get("skills"),
@@ -66,17 +74,20 @@ function ApplicationForm({ departments, onSuccess }: ApplicationFormProps) {
         },
         ...current,
       ]);
+
       setNotifications((current) => [
         {
           id: Math.max(0, ...current.map((item) => item.id)) + 1,
           title: "New membership application",
-          message: `${String(formData.get("full_name")).trim()} submitted an application.`,
+          message: `${fullName} submitted an application.`,
           type: "application",
           createdAt: new Date().toISOString(),
           read: false,
+          departmentId,
         },
         ...current,
       ]);
+
       onSuccess();
     } catch (error) {
       setError(

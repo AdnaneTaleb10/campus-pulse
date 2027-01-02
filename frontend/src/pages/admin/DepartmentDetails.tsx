@@ -5,7 +5,7 @@ import {
   Navigate,
 } from "react-router-dom";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Building2 } from "lucide-react";
 
 import type { AdminUser } from "../../layouts/admin/AdminLayout";
@@ -38,6 +38,20 @@ import ChangeManagerModal from "../../components/admin/department-details/Change
 
 export default function DepartmentDetails() {
   const { id } = useParams();
+  const departmentId = Number(id);
+
+  return (
+    <DepartmentDetailsContent key={departmentId} departmentId={departmentId} />
+  );
+}
+
+type DepartmentDetailsContentProps = {
+  departmentId: number;
+};
+
+function DepartmentDetailsContent({
+  departmentId,
+}: DepartmentDetailsContentProps) {
   const navigate = useNavigate();
 
   const user = useOutletContext<AdminUser>();
@@ -63,14 +77,6 @@ export default function DepartmentDetails() {
   const [memberStatusFilter, setMemberStatusFilter] = useState("all");
 
   const MEMBERS_PER_PAGE = 7;
-  const departmentId = Number(id);
-
-  // Reset pagination when changing department
-  useEffect(() => {
-    setCurrentPage(1);
-    setMemberSearch("");
-    setMemberStatusFilter("all");
-  }, [departmentId]);
 
   // Find department
   const department = departments.find((item) => item.id === departmentId);
@@ -133,12 +139,15 @@ export default function DepartmentDetails() {
   );
 
   const term = memberSearch.trim().toLowerCase();
+
   const filteredDepartmentMembers = departmentMembers.filter((member) => {
     const matchesSearch = `${member.fullName} ${member.email}`
       .toLowerCase()
       .includes(term);
+
     const matchesStatus =
       memberStatusFilter === "all" || member.status === memberStatusFilter;
+
     return matchesSearch && matchesStatus;
   });
 

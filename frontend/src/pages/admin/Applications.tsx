@@ -104,6 +104,7 @@ export default function Applications() {
         status: "active",
         joinedAt: new Date().toISOString().slice(0, 10),
       };
+
       setMembers((previous) => [newMember, ...previous]);
     }
 
@@ -121,18 +122,25 @@ export default function Applications() {
           : item,
       ),
     );
+
+    const notificationDepartmentId =
+      status === "accepted" ? departmentId : application.departmentId;
+
     const departmentName =
-      departments.find((department) => department.id === departmentId)?.name ??
-      null;
+      departments.find(
+        (department) => department.id === notificationDepartmentId,
+      )?.name ?? null;
+
     appendActivity({
       actorName: user.username,
       actorRole: user.role,
       action: status === "accepted" ? "Accepted" : "Rejected",
       target: `Application #${application.id}`,
       description: `${status === "accepted" ? "Accepted" : "Rejected"} the application of ${application.fullName}.`,
-      departmentId,
+      departmentId: notificationDepartmentId,
       departmentName,
     });
+
     setNotifications((previous) => [
       {
         id: Math.max(0, ...previous.map((item) => item.id)) + 1,
@@ -141,6 +149,7 @@ export default function Applications() {
         type: "application",
         createdAt: new Date().toISOString(),
         read: false,
+        departmentId: notificationDepartmentId,
       },
       ...previous,
     ]);
@@ -158,6 +167,7 @@ export default function Applications() {
     if (!selectedApplication) return;
 
     const application = selectedApplication;
+
     setFeedback({
       title: "Reject application?",
       message: `Are you sure you want to reject the application from ${application.fullName}?`,
