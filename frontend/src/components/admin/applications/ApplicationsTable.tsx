@@ -1,74 +1,81 @@
-import { Eye } from "lucide-react";
+import { ClipboardList } from "lucide-react";
 import type { MembershipApplication } from "../../../types/api";
 import { formatDbDate } from "../../../api/format";
+import EmailText from "../../shared/EmailText";
+import Avatar from "../shared/Avatar";
+import EmptyState from "../shared/EmptyState";
+import StatusBadge from "../shared/StatusBadge";
+import {
+  buttonSecondary,
+  card,
+  cell,
+  headCell,
+  tableHead,
+  tableRow,
+} from "../shared/styles";
 
 type Props = {
   applications: MembershipApplication[];
   onView: (application: MembershipApplication) => void;
 };
 
-function StatusBadge({ status }: { status: MembershipApplication["status"] }) {
-  const styles = {
-    pending: "bg-amber-50 text-amber-700",
-    accepted: "bg-green-50 text-green-700",
-    rejected: "bg-red-50 text-red-700",
-  };
-
-  return (
-    <span
-      className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-}
-
 export default function ApplicationsTable({ applications, onView }: Props) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[750px] text-left text-sm">
-          <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+    <div className={`overflow-hidden ${card}`}>
+      <div className="stack-table-wrap">
+        <table className="stack-table w-full text-left text-sm">
+          <thead className={tableHead}>
             <tr>
-              <th className="px-6 py-4 font-semibold">Applicant</th>
-              <th className="px-6 py-4 font-semibold">Phone</th>
-              <th className="px-6 py-4 font-semibold">Submitted</th>
-              <th className="px-6 py-4 font-semibold">Status</th>
-              <th className="px-6 py-4 text-right font-semibold">Action</th>
+              <th className={headCell}>Applicant</th>
+              <th className={headCell}>Phone</th>
+              <th className={headCell}>Department</th>
+              <th className={headCell}>Submitted</th>
+              <th className={headCell}>Status</th>
+              <th className={headCell}>
+                <span className="sr-only">Action</span>
+              </th>
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-gray-100">
+          <tbody className="divide-y divide-slate-200">
             {applications.map((application) => (
-              <tr key={application.id} className="transition hover:bg-gray-50">
-                <td className="px-6 py-4">
-                  <p className="font-semibold text-gray-900">
-                    {application.full_name}
-                  </p>
-                  <p className="mt-1 text-xs text-gray-500">
-                    {application.email}
-                  </p>
+              <tr key={application.id} className={tableRow}>
+                <td className={cell}>
+                  <div className="flex items-center gap-3">
+                    <Avatar name={application.full_name} />
+                    <div className="min-w-0">
+                      <p className="font-semibold text-dark">
+                        {application.full_name}
+                      </p>
+                      <p className="mt-0.5 text-slate-500 wrap-anywhere">
+                        <EmailText email={application.email} />
+                      </p>
+                    </div>
+                  </div>
                 </td>
 
-                <td className="px-6 py-4 text-gray-600">
-                  {application.phone || "—"}
+                <td data-label="Phone" className={`${cell} text-slate-600`}>
+                  {application.phone || "No phone"}
                 </td>
 
-                <td className="px-6 py-4 text-gray-600">
+                <td data-label="Department" className={`${cell} text-slate-600`}>
+                  {application.department_name ?? "Not chosen"}
+                </td>
+
+                <td data-label="Submitted" className={`${cell} text-slate-600`}>
                   {formatDbDate(application.submitted_at)}
                 </td>
 
-                <td className="px-6 py-4">
+                <td data-label="Status" className={cell}>
                   <StatusBadge status={application.status} />
                 </td>
 
-                <td className="px-6 py-4 text-right">
+                <td className={`${cell} sm:text-right`}>
                   <button
                     type="button"
                     onClick={() => onView(application)}
-                    className="inline-flex items-center gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-100"
+                    className={`${buttonSecondary} py-2!`}
                   >
-                    <Eye size={15} />
                     Review
                   </button>
                 </td>
@@ -77,11 +84,12 @@ export default function ApplicationsTable({ applications, onView }: Props) {
 
             {applications.length === 0 && (
               <tr>
-                <td
-                  colSpan={5}
-                  className="px-6 py-12 text-center text-gray-500"
-                >
-                  No applications found.
+                <td colSpan={6}>
+                  <EmptyState
+                    icon={ClipboardList}
+                    title="No applications found"
+                    text="Try another search or status."
+                  />
                 </td>
               </tr>
             )}

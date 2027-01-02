@@ -1,15 +1,12 @@
 import { useState } from "react";
-import {
-  CheckCircle,
-  XCircle,
-  User,
-  Mail,
-  Phone,
-  CalendarDays,
-} from "lucide-react";
+import { Building2, CalendarDays, Mail, Phone } from "lucide-react";
 
 import type { Department, MembershipApplication } from "../../../types/api";
 import { formatDbDate } from "../../../api/format";
+import FormSelect from "../../shared/FormSelect";
+import Modal from "../shared/Modal";
+import StatusBadge from "../shared/StatusBadge";
+import { buttonPrimary, buttonSecondary, fieldLabel } from "../shared/styles";
 
 type Props = {
   application: MembershipApplication;
@@ -46,146 +43,34 @@ export default function ApplicationDetailsModal({
 
   const isPending = application.status === "pending";
 
-  const inputClass =
-    "mt-2 w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100";
+  const facts = [
+    { label: "Email", value: application.email, icon: Mail },
+    {
+      label: "Phone",
+      value: application.phone || "Not provided",
+      icon: Phone,
+    },
+    {
+      label: "Submitted",
+      value: formatDbDate(application.submitted_at),
+      icon: CalendarDays,
+    },
+    {
+      label: "Preferred department",
+      value: application.department_name ?? "Not chosen",
+      icon: Building2,
+    },
+  ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
-      <div className="my-8 w-full max-w-2xl rounded-2xl bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-gray-100 px-6 py-5">
-          <div>
-            <h2 className="text-xl font-bold text-gray-900">
-              Application Review
-            </h2>
-            <p className="mt-1 text-sm text-gray-500">
-              Review applicant information and make a decision.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg px-3 py-2 text-gray-500 hover:bg-gray-100"
-            aria-label="Close"
-          >
-            ✕
-          </button>
-        </div>
-
-        <div className="space-y-6 p-6">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex items-center gap-3">
-              <User className="text-indigo-500" size={19} />
-              <div>
-                <p className="text-xs text-gray-500">Full name</p>
-                <p className="font-semibold text-gray-900">
-                  {application.full_name}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <Mail className="text-indigo-500" size={19} />
-              <div>
-                <p className="text-xs text-gray-500">Email</p>
-                <p className="break-all font-semibold text-gray-900">
-                  {application.email}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <Phone className="text-indigo-500" size={19} />
-              <div>
-                <p className="text-xs text-gray-500">Phone</p>
-                <p className="font-semibold text-gray-900">
-                  {application.phone || "Not provided"}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <CalendarDays className="text-indigo-500" size={19} />
-              <div>
-                <p className="text-xs text-gray-500">Submitted</p>
-                <p className="font-semibold text-gray-900">
-                  {formatDbDate(application.submitted_at)}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <h3 className="mb-3 font-semibold text-gray-900">
-              Application Answers
-            </h3>
-
-            <div className="space-y-3 rounded-xl bg-gray-50 p-4">
-              {Object.entries(answers).length > 0 ? (
-                Object.entries(answers).map(([key, value]) => (
-                  <div key={key}>
-                    <p className="text-xs font-semibold capitalize text-gray-500">
-                      {key.replace(/([A-Z])/g, " $1")}
-                    </p>
-
-                    <p className="mt-1 whitespace-pre-wrap text-sm text-gray-800">
-                      {typeof value === "string"
-                        ? value
-                        : JSON.stringify(value)}
-                    </p>
-                  </div>
-                ))
-              ) : (
-                <p className="text-sm text-gray-500">No answers provided.</p>
-              )}
-            </div>
-          </div>
-
-          {!isPending && (
-            <div className="rounded-xl bg-gray-50 p-4 text-sm text-gray-600">
-              This application has already been {application.status}.
-              {application.reviewed_at && (
-                <p className="mt-1">
-                  Reviewed on: {formatDbDate(application.reviewed_at)}
-                </p>
-              )}
-            </div>
-          )}
-
-          {isPending && (
-            <div>
-              <label className="text-sm font-semibold text-gray-700">
-                Assign Department *
-              </label>
-
-              <select
-                required
-                value={departmentId}
-                onChange={(e) => setDepartmentId(e.target.value)}
-                className={inputClass}
-              >
-                <option value="">Select a department</option>
-
-                {departments.map((department) => (
-                  <option key={department.id} value={department.id}>
-                    {department.name}
-                  </option>
-                ))}
-              </select>
-
-              <p className="mt-2 text-xs text-gray-500">
-                A department must be selected before accepting the application.
-              </p>
-            </div>
-          )}
-        </div>
-
-        <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 px-6 py-5">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl border border-gray-200 px-4 py-3 text-sm font-medium text-gray-600 hover:bg-gray-50"
-          >
+    <Modal
+      title={application.full_name}
+      intro="Membership application"
+      closeOnBackdrop
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" onClick={onClose} className={buttonSecondary}>
             Close
           </button>
 
@@ -194,9 +79,8 @@ export default function ApplicationDetailsModal({
               <button
                 type="button"
                 onClick={onReject}
-                className="flex items-center gap-2 rounded-xl border border-red-200 px-4 py-3 text-sm font-semibold text-red-600 hover:bg-red-50"
+                className={`${buttonSecondary} text-red-700!`}
               >
-                <XCircle size={17} />
                 Reject
               </button>
 
@@ -204,15 +88,74 @@ export default function ApplicationDetailsModal({
                 type="button"
                 disabled={!departmentId}
                 onClick={() => onAccept(Number(departmentId))}
-                className="flex items-center gap-2 rounded-xl bg-green-600 px-4 py-3 text-sm font-semibold text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className={buttonPrimary}
               >
-                <CheckCircle size={17} />
-                Accept Application
+                Accept application
               </button>
             </>
           )}
-        </div>
+        </>
+      }
+    >
+      <div className="space-y-6">
+        <dl className="grid gap-4 sm:grid-cols-2">
+          {facts.map(({ label, value, icon: Icon }) => (
+            <div key={label} className="flex gap-3">
+              <Icon size={19} className="mt-0.5 shrink-0 text-primary" />
+              <div className="min-w-0">
+                <dt className="text-sm text-slate-500">{label}</dt>
+                <dd className="font-medium text-dark wrap-anywhere">{value}</dd>
+              </div>
+            </div>
+          ))}
+        </dl>
+
+        <section>
+          <h3 className="font-display text-lg font-bold text-dark">Answers</h3>
+
+          <dl className="mt-3 space-y-4 rounded-xl bg-indigo-50/60 p-4">
+            {Object.entries(answers).map(([key, value]) => (
+              <div key={key}>
+                <dt className="text-sm text-slate-500 first-letter:uppercase">
+                  {key.replace(/([A-Z])/g, " $1")}
+                </dt>
+                <dd className="mt-1 whitespace-pre-wrap leading-7 text-slate-800 wrap-anywhere">
+                  {typeof value === "string" ? value : JSON.stringify(value)}
+                </dd>
+              </div>
+            ))}
+            {Object.keys(answers).length === 0 && (
+              <p className="text-sm text-slate-600">No answers provided.</p>
+            )}
+          </dl>
+        </section>
+
+        {isPending ? (
+          <div>
+            <p className={fieldLabel}>Assign department *</p>
+            <FormSelect
+              label="Assign department"
+              required
+              value={departmentId}
+              onChange={setDepartmentId}
+              placeholder="Select a department"
+              options={departments.map((department) => ({
+                label: department.name,
+                value: String(department.id),
+              }))}
+            />
+            <p className="mt-1.5 text-sm text-slate-500">
+              The new member joins this department when you accept.
+            </p>
+          </div>
+        ) : (
+          <p className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
+            <StatusBadge status={application.status} />
+            {application.reviewed_at &&
+              `Reviewed on ${formatDbDate(application.reviewed_at)}`}
+          </p>
+        )}
       </div>
-    </div>
+    </Modal>
   );
 }

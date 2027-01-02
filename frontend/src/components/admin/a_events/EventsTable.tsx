@@ -1,5 +1,19 @@
-import { Pencil, Trash2 } from "lucide-react";
+import { CalendarDays, Pencil, Trash2 } from "lucide-react";
+import { formatEventDate, formatEventTime } from "../../../api/format";
 import type { ClubEvent } from "../../../types/api";
+import CoverImage from "../../client/CoverImage";
+import { eventCover } from "../../client/covers";
+import EmptyState from "../shared/EmptyState";
+import StatusBadge from "../shared/StatusBadge";
+import {
+  card,
+  cell,
+  headCell,
+  iconButton,
+  iconButtonDanger,
+  tableHead,
+  tableRow,
+} from "../shared/styles";
 
 type Props = {
   events: ClubEvent[];
@@ -9,54 +23,70 @@ type Props = {
 
 export default function EventsTable({ events, onEdit, onDelete }: Props) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-212.5 text-center text-sm">
-          <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+    <div className={`overflow-hidden ${card}`}>
+      <div className="stack-table-wrap">
+        <table className="stack-table w-full text-left text-sm">
+          <thead className={tableHead}>
             <tr>
-              <th className="px-6 py-4 font-semibold">Event</th>
-              <th className="px-6 py-4 font-semibold">Department</th>
-              <th className="px-6 py-4 font-semibold">Date</th>
-              <th className="px-6 py-4 font-semibold">Status</th>
-              <th className="px-6 py-4 font-semibold">Capacity</th>
-              <th className="px-6 py-4 font-semibold">Actions</th>
+              <th className={headCell}>Event</th>
+              <th className={headCell}>Department</th>
+              <th className={headCell}>Date</th>
+              <th className={headCell}>Status</th>
+              <th className={headCell}>Places</th>
+              <th className={headCell}>
+                <span className="sr-only">Actions</span>
+              </th>
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-gray-100">
+          <tbody className="divide-y divide-slate-200">
             {events.map((event) => (
-              <tr key={event.id} className="hover:bg-gray-50/70">
-                <td className="px-6 py-4">
-                  <p className="font-semibold text-gray-900">{event.title}</p>
-                  <p className="mt-1 text-xs text-gray-500">{event.category}</p>
+              <tr key={event.id} className={tableRow}>
+                <td className={cell}>
+                  <div className="flex items-center gap-3">
+                    <span className="relative block h-12 w-16 shrink-0 overflow-hidden rounded-lg">
+                      <CoverImage src={eventCover(event)} />
+                    </span>
+                    <div>
+                      <p className="font-semibold text-dark">{event.title}</p>
+                      <p className="mt-0.5 text-slate-500">{event.category}</p>
+                    </div>
+                  </div>
                 </td>
 
-                <td className="px-6 py-4 text-gray-600">
+                <td data-label="Department" className={`${cell} text-slate-600`}>
                   {event.department_name ?? "Club-wide"}
                 </td>
 
-                <td className="px-6 py-4 text-gray-600">
-                  {new Date(event.event_date).toLocaleDateString()}
+                <td data-label="Date" className={`${cell} text-slate-600`}>
+                  <div className="whitespace-nowrap">
+                    {formatEventDate(event.event_date, {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    })}
+                    <span className="block text-slate-500">
+                      {formatEventTime(event.event_date)}
+                    </span>
+                  </div>
                 </td>
 
-                <td className="px-6 py-4">
-                  <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium capitalize text-indigo-600">
-                    {event.status}
-                  </span>
+                <td data-label="Status" className={cell}>
+                  <StatusBadge status={event.status} />
                 </td>
 
-                <td className="px-6 py-4 text-gray-600">
+                <td data-label="Places" className={`${cell} text-slate-600`}>
                   {event.capacity ?? "Unlimited"}
                 </td>
 
-                <td className="px-6 py-4">
-                  <div className="flex justify-center gap-2">
+                <td className={cell}>
+                  <div className="-mx-2.5 flex justify-end">
                     <button
                       type="button"
                       onClick={() => onEdit(event)}
                       title="Edit event"
                       aria-label={`Edit ${event.title}`}
-                      className="rounded-lg p-2 text-gray-500 hover:bg-blue-50 hover:text-blue-600"
+                      className={iconButton}
                     >
                       <Pencil size={17} />
                     </button>
@@ -66,7 +96,7 @@ export default function EventsTable({ events, onEdit, onDelete }: Props) {
                       onClick={() => onDelete(event)}
                       title="Delete event"
                       aria-label={`Delete ${event.title}`}
-                      className="rounded-lg p-2 text-gray-500 hover:bg-red-50 hover:text-red-600"
+                      className={iconButtonDanger}
                     >
                       <Trash2 size={17} />
                     </button>
@@ -77,11 +107,12 @@ export default function EventsTable({ events, onEdit, onDelete }: Props) {
 
             {events.length === 0 && (
               <tr>
-                <td
-                  colSpan={6}
-                  className="px-6 py-12 text-center text-gray-500"
-                >
-                  No events found.
+                <td colSpan={6}>
+                  <EmptyState
+                    icon={CalendarDays}
+                    title="No events found"
+                    text="Try another search or status."
+                  />
                 </td>
               </tr>
             )}

@@ -1,11 +1,17 @@
 import { useMemo, useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useOutletContext, useSearchParams } from "react-router-dom";
 
 import EventStats from "../../components/admin/a_events/EventStats";
 import EventModal from "../../components/admin/a_events/EventModal";
 import EventsTable from "../../components/admin/a_events/EventsTable.tsx";
+import AccessNote from "../../components/admin/shared/AccessNote";
 import ActionDialog from "../../components/admin/shared/ActionDialog";
+import AdminPage from "../../components/admin/shared/AdminPage";
+import FilterTabs from "../../components/admin/shared/FilterTabs";
+import SearchInput from "../../components/admin/shared/SearchInput";
+import { buttonAccent } from "../../components/admin/shared/styles";
+import talk from "../../assets/images/site/talk.webp";
 
 import type { AdminUser } from "../../context/auth";
 import { api, errorMessage, useApi } from "../../api/client";
@@ -13,12 +19,21 @@ import type {
   ClubEvent,
   Department,
   EventInput,
+  Undoable,
   EventStatus,
 } from "../../types/api";
 import LoadState from "../../components/shared/LoadState";
-import Toast from "../../components/shared/Toast";
+import { useToast } from "../../context/toast";
 
 type Filter = "all" | EventStatus;
+
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "upcoming", label: "Upcoming" },
+  { value: "ongoing", label: "Ongoing" },
+  { value: "completed", label: "Completed" },
+  { value: "cancelled", label: "Cancelled" },
+];
 
 export default function Events() {
   const user = useOutletContext<AdminUser>();
@@ -39,8 +54,7 @@ export default function Events() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<ClubEvent | null>(null);
   const [eventToDelete, setEventToDelete] = useState<ClubEvent | null>(null);
-  const [success, setSuccess] = useState("");
-  const [failure, setFailure] = useState("");
+  const showToast = useToast();
 
   const isClubLeader = user.role === "Club Leader";
   const isDepartmentManager = user.role === "Department Manager";
@@ -115,15 +129,20 @@ export default function Events() {
     if (editingEvent && !canManageEvent(editingEvent)) return;
     if (!editingEvent && isDepartmentManager && !hasDepartment) return;
 
-    await api(
+    const { undo } = await api<Undoable>(
       editingEvent ? `/admin/events/${editingEvent.id}` : "/admin/events",
       { method: editingEvent ? "PUT" : "POST", body: safeData },
     );
 
-    setSuccess(
-      editingEvent
-        ? "Event updated successfully."
-        : "Event created successfully.",
+    showToast(
+      "success",
+      // Only a cancellation comes with an undo offer.
+      undo
+        ? "Event cancelled. It is hidden from the public website."
+        : editingEvent
+          ? "Event updated successfully."
+          : "Event created successfully.",
+      undo,
     );
     setIsModalOpen(false);
     setEditingEvent(null);
@@ -131,10 +150,12 @@ export default function Events() {
 
   async function deleteEvent(event: ClubEvent) {
     try {
-      await api(`/admin/events/${event.id}`, { method: "DELETE" });
-      setSuccess("Event deleted successfully.");
+      const { undo } = await api<Undoable>(`/admin/events/${event.id}`, {
+        method: "DELETE",
+      });
+      showToast("success", "Event deleted successfully.", undo);
     } catch (err) {
-      setFailure(errorMessage(err));
+      showToast("error", errorMessage(err));
     }
   }
 
@@ -149,16 +170,12 @@ export default function Events() {
 
   if (isDepartmentManager && !hasDepartment) {
     return (
-      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6">
-        <h2 className="font-semibold text-amber-800">
-          Department not assigned
-        </h2>
-
-        <p className="mt-2 text-sm text-amber-700">
-          Your account is not associated with a department. You cannot manage
-          events until a department is assigned.
-        </p>
-      </div>
+      <AdminPage title="Events" image={talk}>
+        <AccessNote title="Department not assigned">
+          Your account is not associated with a department. You can't manage
+          events until one is assigned.
+        </AccessNote>
+      </AdminPage>
     );
   }
 
@@ -175,67 +192,39 @@ export default function Events() {
   }
 
   return (
-    <div className="space-y-7">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">
-            Events Management
-          </h1>
-
-          <p className="mt-1 text-sm text-gray-500">
-            Create, update and manage club events.
-          </p>
-        </div>
-
+    <AdminPage
+      title="Events"
+      image={talk}
+      intro={
+        isDepartmentManager
+          ? "Plan and update the events of your department."
+          : "Plan and update what the club organises."
+      }
+      action={
         <button
           type="button"
           onClick={openCreateModal}
-          className="flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
+          className={buttonAccent}
         >
-          <Plus size={19} />
-          Add Event
+          <Plus size={18} />
+          Add event
         </button>
-      </div>
-
-      <EventStats events={departmentEvents} />
-
-      <div className="flex flex-col gap-4 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-3 rounded-xl border border-gray-200 px-4 py-3 md:w-80">
-          <Search size={19} className="text-gray-400" />
-
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search events..."
-            className="w-full text-sm outline-none"
-          />
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {(
-            [
-              ["all", "All Events"],
-              ["upcoming", "Upcoming"],
-              ["ongoing", "Ongoing"],
-              ["completed", "Completed"],
-              ["cancelled", "Cancelled"],
-            ] as [Filter, string][]
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setFilter(value)}
-              className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
-                filter === value
-                  ? "bg-indigo-600 text-white"
-                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+      }
+      stats={<EventStats events={departmentEvents} />}
+    >
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder="Search by title, category or place"
+          label="Search events"
+        />
+        <FilterTabs
+          value={filter}
+          options={FILTERS}
+          onChange={setFilter}
+          label="Status"
+        />
       </div>
 
       <EventsTable
@@ -261,23 +250,13 @@ export default function Events() {
       {eventToDelete && (
         <ActionDialog
           title="Delete event?"
-          message={`Are you sure you want to delete “${eventToDelete.title}”? This action cannot be undone.`}
+          message={`Are you sure you want to delete “${eventToDelete.title}”? You can undo this for a few seconds.`}
           confirmLabel="Delete event"
           variant="danger"
           onClose={() => setEventToDelete(null)}
           onConfirm={() => deleteEvent(eventToDelete)}
         />
       )}
-
-      <Toast message={success} onClose={() => setSuccess("")} />
-
-      {failure && (
-        <ActionDialog
-          title="Action failed"
-          message={failure}
-          onClose={() => setFailure("")}
-        />
-      )}
-    </div>
+    </AdminPage>
   );
 }

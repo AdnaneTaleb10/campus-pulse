@@ -1,79 +1,40 @@
-import { Users, CalendarDays, ClipboardList, Activity } from "lucide-react";
+import type { ActivityLog } from "../../../types/api";
+import StatusBadge from "../shared/StatusBadge";
 
-export type ActivityItem = {
-  id: string;
-  title: string;
-  description: string;
-  date: string;
-  type: "member" | "event" | "application";
-};
-
-type Props = {
-  activities: ActivityItem[];
-};
-
-export default function RecentActivity({ activities }: Props) {
-  const icons = {
-    member: Users,
-    event: CalendarDays,
-    application: ClipboardList,
-  };
+export default function RecentActivity({ logs }: { logs: ActivityLog[] }) {
+  if (logs.length === 0) {
+    return <p className="text-sm text-slate-600">Nothing has happened yet.</p>;
+  }
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-      <div className="mb-6">
-        <div className="flex items-center gap-2">
-          <Activity size={20} className="text-indigo-600" />
-          <h3 className="text-lg font-bold text-slate-900">Current Activity</h3>
-        </div>
-
-        <p className="mt-1 text-sm text-slate-500">
-          Latest updates from your workspace.
-        </p>
-      </div>
-
-      {activities.length === 0 ? (
-        <div className="rounded-xl bg-slate-50 py-10 text-center">
-          <Activity size={28} className="mx-auto text-slate-300" />
-          <p className="mt-3 text-sm text-slate-500">
-            No recent activity available.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-5">
-          {activities.map((activity, index) => {
-            const Icon = icons[activity.type];
-
-            return (
-              <div key={activity.id} className="flex gap-4">
-                <div className="relative flex flex-col items-center">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
-                    <Icon size={18} />
-                  </div>
-
-                  {index !== activities.length - 1 && (
-                    <div className="mt-2 h-full min-h-5 w-px bg-slate-200" />
-                  )}
-                </div>
-
-                <div className="min-w-0 flex-1 pb-2">
-                  <p className="font-semibold text-slate-800">
-                    {activity.title}
-                  </p>
-
-                  <p className="mt-1 text-sm text-slate-500">
-                    {activity.description}
-                  </p>
-
-                  <p className="mt-2 text-xs text-slate-400">
-                    {new Date(activity.date).toLocaleString()}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
+    <ul className="divide-y divide-slate-200">
+      {logs.map((log) => (
+        <li
+          key={log.id}
+          className="grid gap-x-4 gap-y-1.5 py-3.5 first:pt-0 last:pb-0 sm:grid-cols-[6rem_1fr_auto]"
+        >
+          <span>
+            <StatusBadge status={log.action} />
+          </span>
+          <div className="min-w-0">
+            <p className="text-slate-800">{log.description}</p>
+            <p className="mt-0.5 text-sm text-slate-500">
+              {log.actorName}, {log.actorRole}
+            </p>
+          </div>
+          <time
+            dateTime={log.createdAt}
+            className="text-sm text-slate-500 sm:text-right"
+          >
+            {new Date(log.createdAt).toLocaleString([], {
+              day: "numeric",
+              month: "short",
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+          </time>
+        </li>
+      ))}
+    </ul>
   );
 }

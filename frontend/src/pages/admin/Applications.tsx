@@ -1,8 +1,5 @@
 import { useMemo, useState } from "react";
-import { ClipboardList, ShieldAlert } from "lucide-react";
-import { useOutletContext } from "react-router-dom";
 
-import type { AdminUser } from "../../context/auth";
 import ApplicationStats from "../../components/admin/applications/ApplicationStats";
 import ApplicationFilters, {
   type ApplicationFilter,
@@ -10,24 +7,23 @@ import ApplicationFilters, {
 import ApplicationsTable from "../../components/admin/applications/ApplicationsTable";
 import ApplicationDetailsModal from "../../components/admin/applications/ApplicationDetailsModal";
 import ActionDialog from "../../components/admin/shared/ActionDialog";
+import AdminPage from "../../components/admin/shared/AdminPage";
+import pair from "../../assets/images/site/pair-programming.webp";
 
 import { api, errorMessage, useApi } from "../../api/client";
-import type { Department, MembershipApplication } from "../../types/api";
+import type {
+  Department,
+  MembershipApplication,
+  Undoable,
+} from "../../types/api";
 import LoadState from "../../components/shared/LoadState";
-import Toast from "../../components/shared/Toast";
+import { useToast } from "../../context/toast";
 
 export default function Applications() {
-  const user = useOutletContext<AdminUser>();
-
-  // Only HR can review membership applications.
-  const isHR = user.role === "HR";
-
   const applicationsRequest = useApi<MembershipApplication[]>(
-    isHR ? "/admin/applications" : null,
+    "/admin/applications",
   );
-  const departmentsRequest = useApi<Department[]>(
-    isHR ? "/admin/departments" : null,
-  );
+  const departmentsRequest = useApi<Department[]>("/admin/departments");
   const applications = useMemo(
     () => applicationsRequest.data ?? [],
     [applicationsRequest.data],
@@ -46,7 +42,7 @@ export default function Applications() {
     onConfirm?: () => void;
   } | null>(null);
 
-  const [success, setSuccess] = useState("");
+  const showToast = useToast();
 
   const filteredApplications = useMemo(() => {
     return applications.filter((application) => {
@@ -66,14 +62,14 @@ export default function Applications() {
     departmentId?: number,
   ) {
     try {
-      await api(`/admin/applications/${id}/status`, {
+      const { undo } = await api<Undoable>(`/admin/applications/${id}/status`, {
         method: "PATCH",
         body: { status, department_id: departmentId },
       });
-      setSuccess(`Application ${status}.`);
+      showToast("success", `Application ${status}.`, undo);
       setSelectedApplication(null);
     } catch (err) {
-      setFeedback({ title: "Action failed", message: errorMessage(err) });
+      showToast("error", errorMessage(err));
     }
   }
 
@@ -96,28 +92,6 @@ export default function Applications() {
     });
   }
 
-  // Access restriction for all roles except HR.
-  if (!isHR) {
-    return (
-      <div className="flex min-h-[400px] items-center justify-center">
-        <div className="max-w-md rounded-2xl border border-red-100 bg-white p-8 text-center shadow-sm">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-red-50 text-red-600">
-            <ShieldAlert size={28} />
-          </div>
-
-          <h2 className="mt-5 text-xl font-bold text-gray-900">
-            Access Restricted
-          </h2>
-
-          <p className="mt-2 text-sm leading-6 text-gray-500">
-            Only HR administrators are authorized to review, accept or reject
-            membership applications.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
   if (!applicationsRequest.data || !departmentsRequest.data) {
     return (
       <LoadState
@@ -131,27 +105,12 @@ export default function Applications() {
   }
 
   return (
-    <div className="space-y-7">
-      <div>
-        <div className="flex items-center gap-3">
-          <div className="rounded-xl bg-indigo-50 p-3 text-indigo-600">
-            <ClipboardList size={25} />
-          </div>
-
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">
-              Membership Applications
-            </h1>
-
-            <p className="mt-1 text-sm text-gray-500">
-              Review applications and manage membership decisions.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <ApplicationStats applications={applications} />
-
+    <AdminPage
+      title="Membership applications"
+      image={pair}
+      intro="Read what applicants wrote and decide who joins."
+      stats={<ApplicationStats applications={applications} />}
+    >
       <ApplicationFilters
         search={search}
         filter={filter}
@@ -174,8 +133,6 @@ export default function Applications() {
         />
       )}
 
-      <Toast message={success} onClose={() => setSuccess("")} />
-
       {feedback && (
         <ActionDialog
           {...feedback}
@@ -183,6 +140,6 @@ export default function Applications() {
           onClose={() => setFeedback(null)}
         />
       )}
-    </div>
+    </AdminPage>
   );
 }

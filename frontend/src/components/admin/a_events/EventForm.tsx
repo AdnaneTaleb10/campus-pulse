@@ -1,5 +1,13 @@
 import { useState } from "react";
 import { errorMessage } from "../../../api/client";
+import FormSelect from "../../shared/FormSelect";
+import {
+  buttonPrimary,
+  buttonSecondary,
+  fieldLabel,
+  formError,
+  input,
+} from "../shared/styles";
 import type {
   ClubEvent,
   Department,
@@ -26,6 +34,8 @@ const categories: EventCategory[] = [
   "Mobile Development",
   "Cybersecurity",
 ];
+
+const CLUB_WIDE = "club-wide";
 
 const statuses: EventStatus[] = [
   "upcoming",
@@ -78,6 +88,7 @@ export default function EventForm({
       : departmentId;
 
     if (!finalDepartmentId && !isClubWide) {
+      setError("Select a department.");
       return;
     }
 
@@ -105,93 +116,81 @@ export default function EventForm({
     }
   }
 
-  const inputClass =
-    "mt-2 w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100";
-
-  const labelClass = "text-sm font-medium text-gray-700";
-
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
-      <div>
-        <label className={labelClass}>Event title *</label>
+      <label className={fieldLabel}>
+        Event title *
         <input
           required
           maxLength={150}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Enter event title"
-          className={inputClass}
+          className={input}
         />
-      </div>
+      </label>
 
-      <div>
-        <label className={labelClass}>Description</label>
+      <label className={fieldLabel}>
+        Description
         <textarea
           rows={4}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder="Describe the event..."
-          className={inputClass}
+          placeholder="What will happen, and who is it for?"
+          className={input}
         />
-      </div>
+      </label>
 
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
-          <label className={labelClass}>Category *</label>
-          <select
+          <label className={fieldLabel}>Category *</label>
+          <FormSelect
+            label="Category"
             value={category}
-            onChange={(e) => setCategory(e.target.value as EventCategory)}
-            className={inputClass}
-          >
-            {categories.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
+            onChange={(value) => setCategory(value as EventCategory)}
+            options={categories.map((item) => ({ label: item, value: item }))}
+          />
         </div>
 
         <div>
-          <label className={labelClass}>Status *</label>
-          <select
+          <label className={fieldLabel}>Status *</label>
+          <FormSelect
+            label="Status"
             value={status}
-            onChange={(e) => setStatus(e.target.value as EventStatus)}
-            className={inputClass}
-          >
-            {statuses.map((item) => (
-              <option key={item} value={item}>
-                {item.charAt(0).toUpperCase() + item.slice(1)}
-              </option>
-            ))}
-          </select>
+            onChange={(value) => setStatus(value as EventStatus)}
+            options={statuses.map((item) => ({
+              label: item.charAt(0).toUpperCase() + item.slice(1),
+              value: item,
+            }))}
+          />
         </div>
       </div>
 
-      <div>
-        <label className={labelClass}>Event date *</label>
+      <label className={fieldLabel}>
+        Event date *
         <input
           required
           type="datetime-local"
           value={eventDate}
           onChange={(e) => setEventDate(e.target.value)}
-          className={inputClass}
+          className={input}
         />
-      </div>
+      </label>
 
       <div className="grid gap-5 sm:grid-cols-2">
-        <div>
-          <label className={labelClass}>Location *</label>
+        <label className={fieldLabel}>
+          Location *
           <input
             required
             value={location}
             onChange={(e) => setLocation(e.target.value)}
             placeholder="Event location"
-            className={inputClass}
+            className={input}
           />
-        </div>
+        </label>
 
-        <div>
-          <label className={labelClass}>Capacity *</label>
+        <label className={fieldLabel}>
+          Places *
           <input
             required
             type="number"
@@ -200,46 +199,55 @@ export default function EventForm({
             value={capacity}
             onChange={(e) => setCapacity(e.target.value)}
             placeholder="Number of places"
-            className={inputClass}
+            className={input}
           />
-        </div>
+        </label>
       </div>
 
       <div>
-        <label className={labelClass}>Department{isClubWide ? "" : " *"}</label>
+        <label className={fieldLabel}>Department{isClubWide ? "" : " *"}</label>
 
-        <select
+        <FormSelect
+          label="Department"
           required={!isClubWide}
           disabled={!canChooseDepartment}
-          value={selectedDepartment}
-          onChange={(e) =>
-            setSelectedDepartment(e.target.value ? Number(e.target.value) : "")
+          value={
+            selectedDepartment
+              ? String(selectedDepartment)
+              : isClubWide
+                ? CLUB_WIDE
+                : ""
           }
-          className={`${inputClass} disabled:cursor-not-allowed disabled:bg-gray-100`}
-        >
-          <option value="">
-            {isClubWide ? "Club-wide" : "Select a department"}
-          </option>
-
-          {departments
-            .filter((department) =>
-              canChooseDepartment ? true : department.id === departmentId,
-            )
-            .map((department) => (
-              <option key={department.id} value={department.id}>
-                {department.name}
-              </option>
-            ))}
-        </select>
+          onChange={(value) =>
+            setSelectedDepartment(value === CLUB_WIDE ? "" : Number(value))
+          }
+          placeholder="Select a department"
+          options={[
+            ...(isClubWide ? [{ label: "Club-wide", value: CLUB_WIDE }] : []),
+            ...departments
+              .filter(
+                (department) =>
+                  canChooseDepartment || department.id === departmentId,
+              )
+              .map((department) => ({
+                label: department.name,
+                value: String(department.id),
+              })),
+          ]}
+        />
       </div>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && (
+        <p role="alert" className={formError}>
+          {error}
+        </p>
+      )}
 
-      <div className="flex justify-end gap-3 border-t border-gray-100 pt-5">
+      <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-5">
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-xl border border-gray-200 px-5 py-3 text-sm font-medium text-gray-600 hover:bg-gray-50"
+          className={buttonSecondary}
         >
           Cancel
         </button>
@@ -247,7 +255,7 @@ export default function EventForm({
         <button
           type="submit"
           disabled={saving}
-          className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700"
+          className={buttonPrimary}
         >
           {initialEvent ? "Save changes" : "Create event"}
         </button>

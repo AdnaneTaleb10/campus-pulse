@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { Suspense, useState } from "react";
 import {
+  Link,
   NavLink,
   Outlet,
   useLocation,
@@ -12,19 +13,24 @@ import {
   Building2,
   Users,
   CalendarDays,
-  GraduationCap,
   ClipboardList,
+  ExternalLink,
   History,
   LogOut,
+  KeyRound,
   Menu,
   X,
-  ChevronRight,
   ChevronDown,
 } from "lucide-react";
 
+import logo from "../../assets/images/icon.png";
 import { useAuth } from "../../context/auth";
 import type { AdminUser } from "../../context/auth";
-import { useApi } from "../../api/client";
+import { api, errorMessage, useApi } from "../../api/client";
+import LoadState from "../../components/shared/LoadState";
+import { useToast } from "../../context/toast";
+import Avatar from "../../components/admin/shared/Avatar";
+import ChangePasswordDialog from "../../components/admin/shared/ChangePasswordDialog";
 import type { Department } from "../../types/api";
 import NotificationPopover from "../../components/admin/notifications/NotificationPopover";
 
@@ -35,12 +41,13 @@ type NavigationItem = {
   roles: AdminUser["role"][];
 };
 
+const DEPARTMENTS = "/admin/departments";
+
 const navigationGroups: {
-  title: string;
+  title?: string;
   items: NavigationItem[];
 }[] = [
   {
-    title: "Overview",
     items: [
       {
         label: "Dashboard",
@@ -51,44 +58,39 @@ const navigationGroups: {
     ],
   },
   {
-    title: "Organization",
+    title: "The club",
     items: [
-      {
-        label: "Departments",
-        path: "/admin/departments",
-        icon: Building2,
-        roles: ["Club Leader", "HR", "Department Manager"],
-      },
       {
         label: "Members",
         path: "/admin/members",
         icon: Users,
         roles: ["Club Leader", "HR", "Department Manager"],
       },
-    ],
-  },
-  {
-    title: "Activities",
-    items: [
       {
         label: "Events",
         path: "/admin/events",
         icon: CalendarDays,
         roles: ["Club Leader", "Department Manager"],
       },
+      {
+        label: "Departments",
+        path: DEPARTMENTS,
+        icon: Building2,
+        roles: ["Club Leader", "HR", "Department Manager"],
+      },
     ],
   },
   {
-    title: "Management",
+    title: "Follow-up",
     items: [
       {
         label: "Applications",
         path: "/admin/applications",
         icon: ClipboardList,
-        roles: ["Club Leader", "HR"],
+        roles: ["HR"],
       },
       {
-        label: "Activity Logs",
+        label: "Activity logs",
         path: "/admin/activity-logs",
         icon: History,
         roles: ["Club Leader", "HR", "Department Manager"],
@@ -97,126 +99,86 @@ const navigationGroups: {
   },
 ];
 
+const itemClass = (isActive: boolean) =>
+  `flex flex-1 items-center gap-3 rounded-lg px-3 py-2.5 short:py-1.5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-accent ${
+    isActive
+      ? "bg-white/15 text-white [&>svg]:text-accent"
+      : "text-indigo-200 hover:bg-white/10 hover:text-white"
+  }`;
+
+const subItemClass = (isActive: boolean) =>
+  `min-w-0 flex-1 truncate rounded-lg px-3 py-1.5 short:py-1 text-sm transition focus-visible:outline-2 focus-visible:outline-accent ${
+    isActive
+      ? "font-semibold text-accent"
+      : "text-indigo-200 hover:bg-white/10 hover:text-white"
+  }`;
+
+const sidebarButton =
+  "rounded-lg p-2.5 text-indigo-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-accent";
+
 export default function AdminLayout() {
-  const { user, loading, setUser } = useAuth();
+  const { user, loading, error, retry, setUser } = useAuth();
+  const showToast = useToast();
 
   const navigate = useNavigate();
-  const location = useLocation();
+  const { pathname } = useLocation();
 
   const { data: departments = [] } = useApi<Department[]>(
     user ? "/admin/departments" : null,
   );
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
 
   const [departmentsExpanded, setDepartmentsExpanded] = useState(() =>
-    location.pathname.startsWith("/admin/departments"),
+    pathname.startsWith(DEPARTMENTS),
   );
-
-  const [expandedDepartmentIds, setExpandedDepartmentIds] = useState<number[]>(
-    () => {
-      const match = location.pathname.match(
-        /^\/admin\/departments\/(\d+)\/events$/,
-      );
-
-      return match ? [Number(match[1])] : [];
-    },
-  );
-
-  const visibleNavigationGroups = useMemo(() => {
-    if (!user) return [];
-
-    return navigationGroups
-      .map((group) => ({
-        ...group,
-        items: group.items.filter((item) => item.roles.includes(user.role)),
-      }))
-      .filter((group) => group.items.length > 0);
-  }, [user]);
-
-  const toggleDepartment = (departmentId: number) => {
-    setExpandedDepartmentIds((previous) =>
-      previous.includes(departmentId)
-        ? previous.filter((id) => id !== departmentId)
-        : [...previous, departmentId],
-    );
-  };
 
   async function handleLogout() {
     try {
-      await fetch("/api/auth/logout", {
-        method: "POST",
-        credentials: "include",
-      });
-    } finally {
-      setUser(null);
-      navigate("/admin/login", { replace: true });
+      await api("/auth/logout", { method: "POST" });
+    } catch (err) {
+      showToast("error", `Logout failed. ${errorMessage(err)}`);
+      return;
     }
+
+    setUser(null);
+    navigate("/admin/login", { replace: true });
   }
 
-  if (loading) {
-    return <div className="p-8">Loading...</div>;
+  if (loading || error) {
+    return <LoadState error={error} onRetry={retry} />;
   }
 
   if (!user) {
     return <Navigate to="/admin/login" replace />;
   }
 
-  const allowedItems = visibleNavigationGroups.flatMap((group) => group.items);
+  const visibleGroups = navigationGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => item.roles.includes(user.role)),
+    }))
+    .filter((group) => group.items.length > 0);
 
-  const departmentEventsMatch = location.pathname.match(
-    /^\/admin\/departments\/(\d+)\/events$/,
+  const allowedItems = visibleGroups.flatMap((group) => group.items);
+  const currentItem = allowedItems.find((item) => item.path === pathname);
+
+  // /admin/departments/:id, optionally followed by /events
+  const departmentMatch = pathname.match(
+    /^\/admin\/departments\/(\d+)(\/events)?$/,
   );
+  const departmentId = departmentMatch ? Number(departmentMatch[1]) : null;
+  const isDepartmentEvents = Boolean(departmentMatch?.[2]);
 
-  const departmentEventsId = departmentEventsMatch
-    ? Number(departmentEventsMatch[1])
-    : null;
-
-  const isDepartmentEventsPage = departmentEventsId !== null;
-
-  const selectedDepartment = departments.find(
-    (department) =>
-      location.pathname === `/admin/departments/${department.id}` ||
-      (isDepartmentEventsPage && department.id === departmentEventsId),
-  );
-
-  const currentPage = allowedItems.find(
-    (item) => item.path === location.pathname,
-  );
-
-  const pageTitle = selectedDepartment
-    ? isDepartmentEventsPage
-      ? `${selectedDepartment.name} Events`
-      : selectedDepartment.name
-    : (currentPage?.label ?? "Administration");
-
-  const departmentDetailsMatch = location.pathname.match(
-    /^\/admin\/departments\/(\d+)$/,
-  );
-
-  const departmentDetailsId = departmentDetailsMatch
-    ? Number(departmentDetailsMatch[1])
-    : null;
-
-  const canAccessDepartmentDetails =
-    departmentDetailsId !== null &&
+  const canAccessDepartment =
+    departmentId !== null &&
     (user.role === "Club Leader" ||
-      user.role === "HR" ||
+      (user.role === "HR" && !isDepartmentEvents) ||
       (user.role === "Department Manager" &&
-        user.departmentId === departmentDetailsId));
+        user.departmentId === departmentId));
 
-  const canAccessDepartmentEvents =
-    isDepartmentEventsPage &&
-    (user.role === "Club Leader" ||
-      (user.role === "Department Manager" &&
-        user.departmentId === departmentEventsId));
-
-  const isPageAllowed =
-    allowedItems.some((item) => item.path === location.pathname) ||
-    canAccessDepartmentDetails ||
-    canAccessDepartmentEvents;
-
-  if (!isPageAllowed) {
+  if (!currentItem && !canAccessDepartment) {
     return <Navigate to={allowedItems[0]?.path ?? "/"} replace />;
   }
 
@@ -225,304 +187,259 @@ export default function AdminLayout() {
       user.role !== "Department Manager" || department.id === user.departmentId,
   );
 
+  const departmentName = departments.find(
+    (department) => department.id === departmentId,
+  )?.name;
+
+  // The last one is the current page.
+  const breadcrumbs = currentItem
+    ? [{ label: currentItem.label, path: currentItem.path }]
+    : [
+        { label: "Departments", path: DEPARTMENTS },
+        {
+          label: departmentName ?? "Department",
+          path: `${DEPARTMENTS}/${departmentId}`,
+        },
+        ...(isDepartmentEvents ? [{ label: "Events", path: pathname }] : []),
+      ];
+
+  const closeSidebar = () => setSidebarOpen(false);
+
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-indigo-50/60 font-sans text-slate-900 antialiased">
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-950/40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
+          className="fixed inset-0 z-40 bg-dark/60 backdrop-blur-sm lg:hidden"
+          onClick={closeSidebar}
         />
       )}
 
-      {/* Sidebar */}
+      {/* Off screen on phones it is also hidden from the keyboard. */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-slate-200 bg-white transition-transform duration-300 ${
-          sidebarOpen ? "translate-x-0" : "-translate-x-full"
-        } lg:translate-x-0`}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") closeSidebar();
+        }}
+        className={`blueprint fixed inset-y-0 left-0 z-50 flex w-68 flex-col bg-dark text-white transition-[translate,visibility] duration-300 motion-reduce:transition-none lg:visible lg:translate-x-0 ${
+          sidebarOpen ? "translate-x-0" : "invisible -translate-x-full"
+        }`}
       >
-        {/* Logo */}
-        <div className="flex h-20 items-center justify-between border-b border-slate-100 px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-600 text-white">
-              <GraduationCap size={25} />
-            </div>
-
-            <div>
-              <h1 className="text-xl font-bold text-slate-900">CampusPulse</h1>
-              <p className="text-xs text-slate-500">Administration</p>
-            </div>
-          </div>
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/15 px-5">
+          <Link
+            to="/admin/dashboard"
+            onClick={closeSidebar}
+            className="flex items-center gap-2"
+          >
+            <img src={logo} alt="" className="h-9 w-10 object-contain" />
+            <span className="font-display text-xl font-bold">CampusPulse</span>
+          </Link>
 
           <button
-            onClick={() => setSidebarOpen(false)}
-            className="text-slate-500 lg:hidden"
+            type="button"
+            onClick={closeSidebar}
+            className={`-mr-2 lg:hidden ${sidebarButton}`}
             aria-label="Close menu"
           >
             <X size={22} />
           </button>
         </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto px-4 py-6">
-          {visibleNavigationGroups.map((group) => (
-            <div key={group.title} className="mb-7">
-              <p className="mb-3 px-3 text-xs font-bold uppercase tracking-wider text-slate-400">
-                {group.title}
-              </p>
+        {/* Fits common screen heights; still scrolls, without a bar, if not. */}
+        <nav
+          aria-label="Administration"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 short:py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {visibleGroups.map((group, index) => (
+            <div key={group.title ?? index} className="mb-4 short:mb-1.5">
+              {group.title && (
+                <p className="mb-1 px-3 text-xs text-indigo-300">
+                  {group.title}
+                </p>
+              )}
 
-              <div className="space-y-1">
+              <ul className="space-y-0.5">
                 {group.items.map((item) => {
                   const Icon = item.icon;
-
-                  const isDepartmentsItem = item.path === "/admin/departments";
-
-                  const isDepartmentRoute =
-                    location.pathname.startsWith("/admin/departments");
-
-                  if (isDepartmentsItem) {
-                    return (
-                      <div key={item.path}>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDepartmentsExpanded((previous) => !previous)
-                          }
-                          className={`group flex w-full items-center justify-between rounded-xl px-3 py-3 text-sm font-medium transition ${
-                            isDepartmentRoute
-                              ? "bg-indigo-50 text-indigo-700"
-                              : "text-slate-600 hover:bg-slate-50 hover:text-indigo-700"
-                          }`}
-                        >
-                          <span className="flex items-center gap-3">
-                            <Icon
-                              size={19}
-                              className={
-                                isDepartmentRoute
-                                  ? "text-indigo-600"
-                                  : "text-slate-400 group-hover:text-indigo-600"
-                              }
-                            />
-                            {item.label}
-                          </span>
-
-                          <ChevronDown
-                            size={17}
-                            className={`transition-transform ${
-                              departmentsExpanded ? "rotate-180" : ""
-                            }`}
-                          />
-                        </button>
-
-                        {departmentsExpanded && (
-                          <div className="ml-5 mt-2 space-y-1 border-l-2 border-indigo-100 pl-3">
-                            <NavLink
-                              to="/admin/departments"
-                              end
-                              onClick={() => setSidebarOpen(false)}
-                              className={({ isActive }) =>
-                                `block rounded-lg px-3 py-2 text-xs font-semibold transition ${
-                                  isActive
-                                    ? "bg-indigo-50 text-indigo-700"
-                                    : "text-slate-500 hover:bg-slate-50 hover:text-indigo-600"
-                                }`
-                              }
-                            >
-                              All Departments
-                            </NavLink>
-
-                            {visibleDepartments.map((department) => {
-                              const departmentDetailsPath = `/admin/departments/${department.id}`;
-                              const departmentEventsPath = `${departmentDetailsPath}/events`;
-
-                              const isDepartmentDetailsActive =
-                                location.pathname === departmentDetailsPath;
-
-                              const isDepartmentEventsActive =
-                                location.pathname === departmentEventsPath;
-
-                              const isExpanded = expandedDepartmentIds.includes(
-                                department.id,
-                              );
-
-                              return (
-                                <div key={department.id} className="space-y-1">
-                                  <div
-                                    className={`flex items-center justify-between rounded-lg transition ${
-                                      isDepartmentDetailsActive ||
-                                      isDepartmentEventsActive
-                                        ? "bg-indigo-50"
-                                        : "hover:bg-slate-50"
-                                    }`}
-                                  >
-                                    <NavLink
-                                      to={departmentDetailsPath}
-                                      onClick={() => setSidebarOpen(false)}
-                                      className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition ${
-                                        isDepartmentDetailsActive
-                                          ? "text-indigo-700"
-                                          : "text-slate-600 hover:text-indigo-600"
-                                      }`}
-                                    >
-                                      <Building2 size={14} />
-                                      <span className="truncate">
-                                        {department.name}
-                                      </span>
-                                    </NavLink>
-
-                                    {user.role !== "HR" && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          toggleDepartment(department.id)
-                                        }
-                                        aria-label={
-                                          isExpanded
-                                            ? `Hide ${department.name} submenu`
-                                            : `Show ${department.name} submenu`
-                                        }
-                                        aria-expanded={isExpanded}
-                                        className="mr-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-400 transition hover:bg-indigo-100 hover:text-indigo-600"
-                                      >
-                                        <ChevronDown
-                                          size={15}
-                                          className={`transition-transform duration-200 ${
-                                            isExpanded ? "rotate-180" : ""
-                                          }`}
-                                        />
-                                      </button>
-                                    )}
-                                  </div>
-
-                                  {user.role !== "HR" && isExpanded && (
-                                    <div className="ml-5 border-l-2 border-indigo-100 pl-3">
-                                      <NavLink
-                                        to={departmentEventsPath}
-                                        onClick={() => setSidebarOpen(false)}
-                                        className={() =>
-                                          `flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition ${
-                                            isDepartmentEventsActive
-                                              ? "bg-indigo-50 text-indigo-700"
-                                              : "text-slate-500 hover:bg-slate-50 hover:text-indigo-600"
-                                          }`
-                                        }
-                                      >
-                                        <CalendarDays size={13} />
-                                        <span>Department Events</span>
-                                      </NavLink>
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  }
+                  const isDepartments = item.path === DEPARTMENTS;
 
                   return (
-                    <NavLink
-                      key={item.path}
-                      to={item.path}
-                      onClick={() => setSidebarOpen(false)}
-                      className={({ isActive }) =>
-                        `group flex items-center justify-between rounded-xl px-3 py-3 text-sm font-medium transition ${
-                          isActive
-                            ? "bg-indigo-50 text-indigo-700"
-                            : "text-slate-600 hover:bg-slate-50 hover:text-indigo-700"
-                        }`
-                      }
-                    >
-                      {({ isActive }) => (
-                        <>
-                          <span className="flex items-center gap-3">
-                            <Icon
-                              size={19}
-                              className={
-                                isActive
-                                  ? "text-indigo-600"
-                                  : "text-slate-400 group-hover:text-indigo-600"
-                              }
-                            />
-                            {item.label}
-                          </span>
+                    <li key={item.path}>
+                      <div className="flex items-center gap-1">
+                        <NavLink
+                          to={item.path}
+                          onClick={() => {
+                            closeSidebar();
+                            if (isDepartments) setDepartmentsExpanded(true);
+                          }}
+                          className={({ isActive }) => itemClass(isActive)}
+                        >
+                          <Icon size={19} className="shrink-0" />
+                          {item.label}
+                        </NavLink>
 
-                          {isActive && (
-                            <ChevronRight
-                              size={16}
-                              className="text-indigo-600"
+                        {isDepartments && visibleDepartments.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDepartmentsExpanded((current) => !current)
+                            }
+                            aria-expanded={departmentsExpanded}
+                            aria-label={
+                              departmentsExpanded
+                                ? "Hide the list of departments"
+                                : "Show the list of departments"
+                            }
+                            className={sidebarButton}
+                          >
+                            <ChevronDown
+                              size={17}
+                              className={`transition-transform ${departmentsExpanded ? "rotate-180" : ""}`}
                             />
-                          )}
-                        </>
+                          </button>
+                        )}
+                      </div>
+
+                      {isDepartments && departmentsExpanded && (
+                        <ul className="ml-5 mt-1 border-l border-white/15 pl-2">
+                          {visibleDepartments.map(({ id, name }) => (
+                            <li key={id} className="flex items-center gap-1">
+                              <NavLink
+                                to={`${DEPARTMENTS}/${id}`}
+                                end
+                                onClick={closeSidebar}
+                                title={name}
+                                className={({ isActive }) =>
+                                  subItemClass(isActive)
+                                }
+                              >
+                                {name}
+                              </NavLink>
+
+                              {user.role !== "HR" && (
+                                <NavLink
+                                  to={`${DEPARTMENTS}/${id}/events`}
+                                  onClick={closeSidebar}
+                                  title={`${name} events`}
+                                  aria-label={`${name} events`}
+                                  className={({ isActive }) =>
+                                    `rounded-lg p-2 short:p-1.5 transition hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-accent ${isActive ? "text-accent" : "text-indigo-300"}`
+                                  }
+                                >
+                                  <CalendarDays size={15} />
+                                </NavLink>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
                       )}
-                    </NavLink>
+                    </li>
                   );
                 })}
-              </div>
+              </ul>
             </div>
           ))}
         </nav>
 
-        {/* Sidebar footer */}
-        <div className="mt-auto border-t border-slate-100 p-5">
-          <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 font-bold text-indigo-700">
-              {user.username.charAt(0).toUpperCase()}
-            </div>
+        <div className="flex shrink-0 items-center gap-2.5 border-t border-white/15 p-3 short:py-2">
+          <Avatar name={user.username} />
 
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-slate-800">
-                {user.username}
-              </p>
-              <p className="truncate text-xs text-slate-500">{user.role}</p>
-            </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold" title={user.username}>
+              {user.username}
+            </p>
+            <p className="truncate text-xs text-indigo-200">{user.role}</p>
+          </div>
+
+          <div className="flex shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                closeSidebar();
+                setChangingPassword(true);
+              }}
+              title="Change password"
+              aria-label="Change password"
+              className={sidebarButton}
+            >
+              <KeyRound size={18} />
+            </button>
 
             <button
+              type="button"
               onClick={handleLogout}
               title="Log out"
               aria-label="Log out"
-              className="text-slate-400 hover:text-red-500"
+              className={sidebarButton}
             >
-              <LogOut size={19} />
+              <LogOut size={18} />
             </button>
           </div>
         </div>
       </aside>
 
-      {/* Main content */}
-      <div className="lg:pl-72">
-        {/* Header */}
-        <header className="sticky top-0 z-30 flex h-20 items-center justify-between border-b border-slate-200 bg-white/90 px-5 backdrop-blur-md sm:px-8">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setSidebarOpen(true)}
-              className="text-slate-600 lg:hidden"
-              aria-label="Open menu"
-            >
-              <Menu size={24} />
-            </button>
+      {changingPassword && (
+        <ChangePasswordDialog onClose={() => setChangingPassword(false)} />
+      )}
 
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">{pageTitle}</h2>
-              <p className="hidden text-xs text-slate-500 sm:block">
-                Manage your campus activities
-              </p>
+      <div className="lg:pl-68">
+        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
+          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+            <div className="flex min-w-0 items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                aria-expanded={sidebarOpen}
+                className="-ml-2 rounded-lg p-2 text-slate-600 hover:text-primary lg:hidden"
+                aria-label="Open menu"
+              >
+                <Menu size={24} />
+              </button>
+
+              <nav aria-label="Breadcrumb" className="min-w-0">
+                <ol className="flex min-w-0 items-center gap-2 text-sm">
+                  {breadcrumbs.map(({ label, path }, index) =>
+                    index === breadcrumbs.length - 1 ? (
+                      <li
+                        key={path}
+                        aria-current="page"
+                        className="truncate font-semibold text-dark"
+                      >
+                        {label}
+                      </li>
+                    ) : (
+                      // On phones only the current page is named.
+                      <li
+                        key={path}
+                        className="hidden min-w-0 shrink-0 items-center gap-2 text-slate-500 sm:flex"
+                      >
+                        <Link to={path} className="hover:text-primary">
+                          {label}
+                        </Link>
+                        <span aria-hidden="true">/</span>
+                      </li>
+                    ),
+                  )}
+                </ol>
+              </nav>
             </div>
-          </div>
 
-          <div className="flex items-center gap-3">
-            <NotificationPopover />
-
-            <span className="hidden rounded-xl bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-700 sm:block">
-              {user.role}
-            </span>
+            <div className="flex shrink-0 items-center gap-4">
+              <Link
+                to="/"
+                className="hidden items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-primary sm:flex"
+              >
+                View website
+                <ExternalLink size={15} />
+              </Link>
+              <NotificationPopover />
+            </div>
           </div>
         </header>
 
-        {/* Page content */}
-        <main className="p-5 sm:p-8">
-          <Outlet context={user} />
+        <main>
+          <Suspense fallback={<LoadState error="" onRetry={retry} />}>
+            <Outlet context={user} />
+          </Suspense>
         </main>
       </div>
     </div>

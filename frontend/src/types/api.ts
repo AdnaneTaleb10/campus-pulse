@@ -21,6 +21,7 @@ export type Member = {
   department_name: string | null;
   is_manager: 0 | 1;
   has_account: 0 | 1;
+  account_role: "Club Leader" | "HR" | "Department Manager" | null;
 };
 
 export type MemberInput = {
@@ -101,7 +102,8 @@ export type ActivityAction =
   | "Unpublished"
   | "Accepted"
   | "Rejected"
-  | "Replied";
+  | "Replied"
+  | "Restored";
 
 export type ActivityLog = {
   id: number;
@@ -114,3 +116,12 @@ export type ActivityLog = {
   departmentName: string | null;
   createdAt: string;
 };
+
+/** Lets the same user reverse a change until the offer runs out. */
+export type UndoOffer = {
+  id: string;
+  /** Milliseconds. */
+  expires_in: number;
+};
+
+export type Undoable = { undo?: UndoOffer };

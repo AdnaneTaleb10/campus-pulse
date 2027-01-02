@@ -46,7 +46,7 @@ export default function MembersTable({
           </p>
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <div>
           <table className="w-full text-center">
             <thead className="bg-gray-50 text-gray-500 text-xs uppercase">
               <tr>
