@@ -1,10 +1,4 @@
-
-import {
-  BrowserRouter,
-  Routes,
-  Route,
-  Navigate,
-} from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 
 import ClientLayout from "./layouts/client/ClientLayout";
 
@@ -27,98 +21,50 @@ import AdminLayout from "./layouts/admin/AdminLayout";
 
 function App() {
   return (
-      <BrowserRouter>
-        <Routes>
+    <BrowserRouter>
+      <Routes>
+        {/* Public website */}
+        <Route element={<ClientLayout />}>
+          <Route path="/" element={<Home />} />
 
-          {/* Public website */}
-          <Route element={<ClientLayout />}>
-            <Route
-                path="/"
-                element={<Home />}
-            />
+          <Route path="/events" element={<ClientEvents />} />
 
-            <Route
-                path="/events"
-                element={<ClientEvents />}
-            />
+          <Route path="/events/:id" element={<EventDetails />} />
 
-            <Route
-                path="/events/:id"
-                element={<EventDetails />}
-            />
+          <Route path="/apply" element={<Apply />} />
+        </Route>
 
-            <Route
-                path="/apply"
-                element={<Apply />}
-            />
-          </Route>
+        {/* Admin authentication */}
+        <Route path="/admin/login" element={<AdminLogin />} />
 
-          {/* Admin authentication */}
-          <Route
-              path="/admin/login"
-              element={<AdminLogin />}
-          />
+        {/* Admin */}
+        <Route path="/admin" element={<AdminLayout />}>
+          <Route path="dashboard" element={<Dashboard />} />
 
-          {/* Admin */}
-          <Route
-              path="/admin"
-              element={<AdminLayout />}
-          >
+          {/* Departments */}
+          <Route path="departments" element={<Departments />} />
 
-            <Route
-                path="dashboard"
-                element={<Dashboard />}
-            />
+          <Route path="departments/:id" element={<DepartmentDetails />} />
 
-            {/* Departments */}
-            <Route
-                path="departments"
-                element={<Departments />}
-            />
+          <Route path="departments/:id/events" element={<DepartmentEvents />} />
 
-            <Route
-                path="departments/:id"
-                element={<DepartmentDetails />}
-            />
+          {/* Members */}
+          <Route path="members" element={<Members />} />
 
-            <Route
-                path="departments/:id/events"
-                element={<DepartmentEvents />}
-            />
+          {/* Events */}
+          <Route path="events" element={<AdminEvents />} />
 
-            {/* Members */}
-            <Route
-                path="members"
-                element={<Members />}
-            />
+          {/* Applications */}
+          <Route path="applications" element={<Applications />} />
 
-            {/* Events */}
-            <Route
-                path="events"
-                element={<AdminEvents />}
-            />
+          {/* Activity Logs */}
+          <Route path="activity-logs" element={<ActivityLogs />} />
+        </Route>
 
-            {/* Applications */}
-            <Route
-                path="applications"
-                element={<Applications />}
-            />
-
-            {/* Activity Logs */}
-            <Route
-                path="activity-logs"
-                element={<ActivityLogs />}
-            />
-          </Route>
-
-          {/* Unknown routes */}
-          <Route
-              path="*"
-              element={<Navigate to="/" replace />}
-          />
-
-        </Routes>
-      </BrowserRouter>
+        {/* Unknown routes */}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
   );
 }
 

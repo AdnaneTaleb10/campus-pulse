@@ -4,7 +4,10 @@ import campusHero from "../../../assets/images/campus-hero.png";
 
 function HeroSection() {
   return (
-    <section className="relative isolate flex min-h-[620px] items-center overflow-hidden bg-dark bg-cover bg-center" style={{ backgroundImage: `url(${campusHero})` }}>
+    <section
+      className="relative isolate flex min-h-[620px] items-center overflow-hidden bg-dark bg-cover bg-center"
+      style={{ backgroundImage: `url(${campusHero})` }}
+    >
       <div className="absolute inset-0 -z-10 bg-linear-to-br from-dark/90 via-dark/75 to-primary/55" />
       <div className="absolute -left-28 top-12 -z-10 h-80 w-80 rounded-full bg-primary/30 blur-3xl" />
       <div className="absolute -bottom-40 right-0 -z-10 h-96 w-96 rounded-full bg-secondary/30 blur-3xl" />
@@ -24,7 +27,8 @@ function HeroSection() {
           </h1>
 
           <p className="mb-9 max-w-2xl text-lg leading-8 text-slate-200 sm:text-xl">
-            Explore events, find student clubs, and meet the people building your university community.
+            Explore events, find student clubs, and meet the people building
+            your university community.
           </p>
 
           <div className="flex flex-wrap gap-3">

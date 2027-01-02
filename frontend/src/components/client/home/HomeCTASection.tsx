@@ -11,10 +11,15 @@ function HomeCTASection() {
           <div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/20 bg-white/10 text-white">
             <UsersRound size={23} />
           </div>
-          <p className="mb-3 text-sm font-bold uppercase tracking-[0.16em] text-indigo-100">Be part of it</p>
-          <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">Ready to get involved?</h2>
+          <p className="mb-3 text-sm font-bold uppercase tracking-[0.16em] text-indigo-100">
+            Be part of it
+          </p>
+          <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+            Ready to get involved?
+          </h2>
           <p className="mx-auto mb-8 mt-4 max-w-2xl leading-7 text-indigo-100">
-            Meet your campus community, develop your skills, and create something meaningful together.
+            Meet your campus community, develop your skills, and create
+            something meaningful together.
           </p>
           <Link
             to="/apply"

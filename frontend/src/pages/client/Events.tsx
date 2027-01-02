@@ -13,18 +13,21 @@ import type { Event } from "../../components/client/events/EventCard";
 function Events() {
   const demoEvents = useEvents();
   const [departments] = useLocalData("departments", initialDepartments);
-  const events: Event[] = demoEvents.map((event) => ({
-    id: event.id,
-    title: event.title,
-    description: event.description ?? "",
-    category: event.category,
-    event_date: event.eventDate.split("T")[0],
-    location: event.location ?? "",
-    capacity: event.capacity ?? 0,
-    status: event.status,
-    department_name:
-      departments.find((department) => department.id === event.departmentId)?.name ?? "",
-  })).filter((event) => event.status !== "cancelled");
+  const events: Event[] = demoEvents
+    .map((event) => ({
+      id: event.id,
+      title: event.title,
+      description: event.description ?? "",
+      category: event.category,
+      event_date: event.eventDate.split("T")[0],
+      location: event.location ?? "",
+      capacity: event.capacity ?? 0,
+      status: event.status,
+      department_name:
+        departments.find((department) => department.id === event.departmentId)
+          ?.name ?? "",
+    }))
+    .filter((event) => event.status !== "cancelled");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [status, setStatus] = useState("");
