@@ -1,6 +1,7 @@
 const express = require("express");
 const db = require("../db/database");
 const { allowRoles } = require("../middleware/auth");
+const { logActivity } = require("../utils/activityLogger");
 
 const {
   LEADER,
@@ -21,7 +22,7 @@ const {
 const router = express.Router();
 
 // Get events
-router.get("/", (req, res) => {
+router.get("/", allowRoles(LEADER, MANAGER), (req, res) => {
   const scope = departmentScope(req, "e.department_id");
 
   const events = db
@@ -94,28 +95,39 @@ router.post("/", allowRoles(LEADER, MANAGER), (req, res) => {
     return error(res, "Department not found.", 404);
   }
 
-  const result = db
-    .prepare(
-      `
-      INSERT INTO events
-        (title, description, category, event_date, location,
-         capacity, status, department_id, created_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `,
-    )
-    .run(
-      title.trim(),
-      description || null,
-      category,
-      event_date,
-      location || null,
-      capacity,
-      status,
-      departmentId,
-      currentUser(req).id,
-    );
+  const eventId = db.transaction(() => {
+    const result = db
+      .prepare(
+        `
+        INSERT INTO events
+          (title, description, category, event_date, location,
+           capacity, status, department_id, created_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `,
+      )
+      .run(
+        title.trim(),
+        description || null,
+        category,
+        event_date,
+        location || null,
+        capacity,
+        status,
+        departmentId,
+        currentUser(req).id,
+      );
 
-  res.status(201).json(getEvent(result.lastInsertRowid));
+    logActivity(req, {
+      action: "Created",
+      target: `Event #${result.lastInsertRowid}`,
+      description: `Created the event ${title.trim()}.`,
+      departmentId: departmentId === null ? null : Number(departmentId),
+    });
+
+    return result.lastInsertRowid;
+  })();
+
+  res.status(201).json(getEvent(eventId));
 });
 
 // Update event: Club Leader and Department Manager
@@ -182,30 +194,50 @@ router.put("/:id", allowRoles(LEADER, MANAGER), (req, res) => {
     return error(res, "Department not found.", 404);
   }
 
-  db.prepare(
-    `
-    UPDATE events
-    SET title = ?,
-        description = ?,
-        category = ?,
-        event_date = ?,
-        location = ?,
-        capacity = ?,
-        status = ?,
-        department_id = ?
-    WHERE id = ?
-  `,
-  ).run(
-    title.trim(),
-    description || null,
-    category,
-    eventDate,
-    location || null,
-    capacity,
-    status,
-    departmentId,
-    req.params.id,
-  );
+  // Cancelled events are hidden from the public site.
+  let action = "Updated";
+  let summary = `Updated the event ${title.trim()}.`;
+
+  if (status !== existing.status) {
+    if (status === "cancelled") action = "Unpublished";
+    else if (existing.status === "cancelled") action = "Published";
+
+    summary = `Changed the status of the event ${title.trim()} from ${existing.status} to ${status}.`;
+  }
+
+  db.transaction(() => {
+    db.prepare(
+      `
+      UPDATE events
+      SET title = ?,
+          description = ?,
+          category = ?,
+          event_date = ?,
+          location = ?,
+          capacity = ?,
+          status = ?,
+          department_id = ?
+      WHERE id = ?
+    `,
+    ).run(
+      title.trim(),
+      description || null,
+      category,
+      eventDate,
+      location || null,
+      capacity,
+      status,
+      departmentId,
+      req.params.id,
+    );
+
+    logActivity(req, {
+      action,
+      target: `Event #${existing.id}`,
+      description: summary,
+      departmentId: departmentId === null ? null : Number(departmentId),
+    });
+  })();
 
   res.json(getEvent(req.params.id));
 });
@@ -222,7 +254,16 @@ router.delete("/:id", allowRoles(LEADER, MANAGER), (req, res) => {
     return error(res, "Access denied.", 403);
   }
 
-  db.prepare("DELETE FROM events WHERE id = ?").run(req.params.id);
+  db.transaction(() => {
+    db.prepare("DELETE FROM events WHERE id = ?").run(req.params.id);
+
+    logActivity(req, {
+      action: "Deleted",
+      target: `Event #${event.id}`,
+      description: `Deleted the event ${event.title}.`,
+      departmentId: event.department_id,
+    });
+  })();
 
   res.json({ message: "Event deleted." });
 });

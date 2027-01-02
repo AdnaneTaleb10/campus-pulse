@@ -1,6 +1,7 @@
 const express = require("express");
 const db = require("../db/database");
 const { allowRoles } = require("../middleware/auth");
+const { logActivity } = require("../utils/activityLogger");
 const { LEADER, HR, currentUser, error } = require("../utils/helpers");
 
 const router = express.Router();
@@ -95,6 +96,14 @@ router.patch("/:id/status", allowRoles(LEADER, HR), (req, res) => {
       WHERE id = ?
     `,
     ).run(status, currentUser(req).id, req.params.id);
+
+    logActivity(req, {
+      action: status === "accepted" ? "Accepted" : "Rejected",
+      target: `Application #${application.id}`,
+      description: `${status === "accepted" ? "Accepted" : "Rejected"} the application of ${application.full_name}.`,
+      departmentId: application.department_id,
+      notificationType: "application",
+    });
 
     return { found: true, memberId };
   });
